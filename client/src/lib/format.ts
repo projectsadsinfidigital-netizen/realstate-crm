@@ -23,7 +23,7 @@ export function initials(name: string) {
     .filter(Boolean)
     .slice(0, 2)
     .map((s) => s[0]!.toUpperCase())
-    .join('');
+    .join(''); 6
 }
 
 export function formatMobile(m: string) {
