@@ -1,0 +1,19 @@
+{
+  "name": "estatepro",
+  "private": true,
+  "version": "1.0.0",
+  "description": "EstatePro – Real Estate Management & Broker Commission Management System (frontend prototype)",
+  "workspaces": [
+    "shared",
+    "client"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w client",
+    "build": "npm run build -w client",
+    "preview": "npm run preview -w client",
+    "typecheck": "npm run typecheck -w client"
+  },
+  "engines": {
+    "node": ">=20.19"
+  }
+}
