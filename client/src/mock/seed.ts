@@ -14,6 +14,7 @@ import { createProject } from './services/projects';
 import { savePromotionRule } from './services/promotions';
 import { recordTransaction, verifyTransaction } from './services/transactions';
 import type { Plot } from './types';
+import { seedCrm } from './seed-crm';
 
 const TODAY = new Date('2026-11-13T10:30:00+05:30');
 
@@ -390,6 +391,9 @@ function seed() {
       d.auditLogs.unshift({ id: uid(), at: now(), actorId: adminId, actorName: 'System Administrator', action: 'BROKER_DEACTIVATED', entityType: 'Broker', entityId: brokerIds.manoj, summary: 'Manoj Thakur deactivated â€“ on extended leave.', financial: false });
     }),
   );
+
+  // --- CRM pipeline, follow-ups, site visits, referrals and subscription history.
+  seedCrm({ adminId, brokerIds, brokerUserIds, projectIds, customerIds, rand, today: TODAY });
 }
 
 registerSeed(seed);

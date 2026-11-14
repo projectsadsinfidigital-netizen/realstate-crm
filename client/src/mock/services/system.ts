@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { ApiError, audit, mutate, now, read, resetDatabase, uid } from '../db';
 import { canSeeCustomer, ctx, requirePerm } from '../session';
 import { inRange, lookups, matches, paginate, validate } from './common';
+import { canSeeLead } from './leads';
 
 // ---------------------------------------------------------------- settings
 export function getSettings() {
@@ -24,7 +25,7 @@ export function updateSettings(input: unknown) {
 export function listUsers() {
   const c = ctx();
   requirePerm(c, 'settings:write');
-  return read().users.map((u) => ({ ...u }));
+  return read().users.map(({ password: _pw, ...u }) => u);
 }
 
 export function setUserActive(id: string, isActive: boolean) {
@@ -145,6 +146,11 @@ export function globalSearch(term: string) {
       .slice(0, 6)
       .forEach((p) => out.push({ type: 'Plot', label: `Plot ${p.plotNumber}`, sub: `${L.project.get(p.projectId)?.name} · ${p.status.toLowerCase()}`, to: `/plots/${p.id}` }));
   }
+  if (c.isAdmin || c.broker)
+    d.leads
+      .filter((l) => canSeeLead(c, l) && matches(q, l.fullName, l.code, l.mobile))
+      .slice(0, 6)
+      .forEach((l) => out.push({ type: 'Lead', label: l.fullName, sub: `${l.code} · ${l.stage.toLowerCase().replace('_', ' ')}`, to: `/leads/${l.id}` }));
   d.customers
     .filter((cu) => canSeeCustomer(c, cu) && matches(q, cu.fullName, cu.code, cu.mobile))
     .slice(0, 6)

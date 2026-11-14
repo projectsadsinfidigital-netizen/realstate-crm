@@ -8,3 +8,5 @@ uploads/
 .pgdata/
 *.log
 .DS_Store
+
+.vercel

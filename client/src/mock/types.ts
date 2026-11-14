@@ -4,6 +4,22 @@
  * Money fields end in `Paise` (integers). Percentages end in `PctUnits` (1 unit = 0.0001 %).
  */
 import type {
+  ActivityType,
+  BillingCycle,
+  LeadSource,
+  LeadStage,
+  LeadTemperature,
+  LostReason,
+  PlanId,
+  ReferralRewardMode,
+  ReferralStatus,
+  ReferrerType,
+  SiteVisitStatus,
+  SubscriptionStatus,
+  TaskPriority,
+  TaskStatus,
+  TaskType,
+  VisitInterest,
   BookingStatus,
   BrokerLevel,
   CommissionApprovalStatus,
@@ -30,6 +46,8 @@ export interface User {
   customerId?: string;
   isActive: boolean;
   lastLoginAt?: string;
+  /** PROTOTYPE ONLY – plain text so the owner console can hand out logins. The backend stores a bcrypt hash. */
+  password?: string;
 }
 
 export interface Project {
@@ -294,6 +312,142 @@ export interface Settings {
   bookingHoldDays: number;
 }
 
+// ---------------------------------------------------------------- CRM
+export interface Lead {
+  id: string;
+  code: string;
+  fullName: string;
+  mobile: string;
+  email?: string;
+  source: LeadSource;
+  stage: LeadStage;
+  temperature: LeadTemperature;
+  budgetMinPaise?: number;
+  budgetMaxPaise?: number;
+  interestedProjectId?: string;
+  preferredLocation?: string;
+  requirement?: string;
+  assignedBrokerId?: string;
+  referralId?: string;
+  createdById: string;
+  createdAt: string;
+  updatedAt: string;
+  stageChangedAt: string;
+  lastContactedAt?: string;
+  lostReason?: LostReason;
+  lostRemarks?: string;
+  convertedCustomerId?: string;
+  convertedAt?: string;
+}
+
+export interface Task {
+  id: string;
+  title: string;
+  type: TaskType;
+  priority: TaskPriority;
+  status: TaskStatus;
+  dueAt: string;
+  leadId?: string;
+  customerId?: string;
+  assignedToUserId: string;
+  notes?: string;
+  outcome?: string;
+  createdById: string;
+  createdAt: string;
+  completedAt?: string;
+}
+
+export interface SiteVisit {
+  id: string;
+  code: string;
+  leadId: string;
+  projectId: string;
+  scheduledAt: string;
+  status: SiteVisitStatus;
+  assignedBrokerId?: string;
+  pickupRequired: boolean;
+  pickupAddress?: string;
+  notes?: string;
+  interest?: VisitInterest;
+  feedback?: string;
+  plotsShown?: string;
+  createdById: string;
+  createdAt: string;
+  closedAt?: string;
+}
+
+export interface Activity {
+  id: string;
+  entityType: 'LEAD' | 'CUSTOMER';
+  entityId: string;
+  type: ActivityType;
+  summary: string;
+  at: string;
+  byUserId: string;
+  byName: string;
+}
+
+export interface Referral {
+  id: string;
+  code: string;
+  referrerType: ReferrerType;
+  referrerCustomerId?: string;
+  referrerName: string;
+  referrerMobile: string;
+  leadId: string;
+  status: ReferralStatus;
+  bookingId?: string;
+  /** Reward snapshot taken when the referral converts. */
+  rewardPaise?: number;
+  rewardRule?: string;
+  notes?: string;
+  createdById: string;
+  createdAt: string;
+  convertedAt?: string;
+  decidedAt?: string;
+  decidedBy?: string;
+  remarks?: string;
+  paidAt?: string;
+  payoutReference?: string;
+}
+
+export interface ReferralSettings {
+  enabled: boolean;
+  mode: ReferralRewardMode;
+  pctUnits: number;
+  fixedPaise: number;
+  requiresApproval: boolean;
+}
+
+// ---------------------------------------------------------------- SaaS subscription
+export interface Subscription {
+  plan: PlanId;
+  cycle: BillingCycle;
+  status: SubscriptionStatus;
+  startedAt: string;
+  currentPeriodStart: string;
+  currentPeriodEnd: string;
+  trialEndsAt?: string;
+  cancelAtPeriodEnd: boolean;
+}
+
+export interface Invoice {
+  id: string;
+  number: string;
+  plan: PlanId;
+  cycle: BillingCycle;
+  description: string;
+  periodStart: string;
+  periodEnd: string;
+  amountPaise: number;
+  gstPaise: number;
+  totalPaise: number;
+  issuedAt: string;
+  status: 'PAID' | 'DUE' | 'VOID';
+  paidAt?: string;
+  paymentReference?: string;
+}
+
 export interface Database {
   schemaVersion: number;
   counters: Record<string, number>;
@@ -314,4 +468,12 @@ export interface Database {
   notifications: Notification[];
   auditLogs: AuditLog[];
   settings: Settings;
+  leads: Lead[];
+  tasks: Task[];
+  siteVisits: SiteVisit[];
+  activities: Activity[];
+  referrals: Referral[];
+  referralSettings: ReferralSettings;
+  subscription: Subscription;
+  invoices: Invoice[];
 }

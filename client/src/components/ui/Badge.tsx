@@ -58,6 +58,32 @@ const STATUS_TONES: Record<string, Tone> = {
   DIRECT: 'navy',
   UPLINE: 'purple',
   REVERSAL: 'red',
+  // lead stages
+  NEW: 'navy',
+  CONTACTED: 'blue',
+  SITE_VISIT: 'purple',
+  NEGOTIATION: 'orange',
+  WON: 'green',
+  LOST: 'red',
+  // lead temperature / task priority
+  HOT: 'red',
+  WARM: 'orange',
+  COLD: 'blue',
+  HIGH: 'red',
+  MEDIUM: 'orange',
+  LOW: 'slate',
+  // tasks & visits
+  OPEN: 'orange',
+  DONE: 'green',
+  SCHEDULED: 'blue',
+  NO_SHOW: 'red',
+  // referrals
+  CONVERTED: 'purple',
+  // subscription & invoices
+  TRIAL: 'navy',
+  PAST_DUE: 'red',
+  DUE: 'orange',
+  VOID: 'slate',
 };
 
 export const statusTone = (s: string): Tone => STATUS_TONES[s] ?? 'slate';

@@ -1,5 +1,6 @@
 import { DEFAULT_ROLE_PERMISSIONS, type Permission } from '@estatepro/shared';
-import { ApiError, read, type Actor } from './db';
+import { ApiError, currentTenantId, read, type Actor } from './db';
+import { tenantRecord } from './platform-store';
 import type { Broker, Customer, Database, User } from './types';
 import { downlineIds } from './engine';
 
@@ -47,6 +48,7 @@ export function ctx(d: Database = read()): Ctx {
   const id = getSessionUserId();
   const user = id ? d.users.find((u) => u.id === id) : undefined;
   if (!user || !user.isActive) throw new ApiError(401, 'Your session has expired. Please sign in again.');
+  if (tenantRecord(currentTenantId())?.status === 'SUSPENDED') throw new ApiError(401, 'This company account is suspended. Please contact EstatePro support.');
   return {
     user,
     actor: { id: user.id, name: user.name },

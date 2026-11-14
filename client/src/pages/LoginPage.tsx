@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Network, ShieldCheck, Wallet } from 'lucide-react';
 import { loginSchema } from '@estatepro/shared';
 import { api, ApiError } from '@/api';
@@ -86,7 +86,12 @@ export function LoginPage() {
       <div className="flex items-center justify-center bg-white px-6 py-12">
         <div className="w-full max-w-sm">
           <h2 className="text-2xl font-semibold tracking-tight">Sign in</h2>
-          <p className="mt-1 text-sm text-ink-3">Use your EstatePro account to continue.</p>
+          <p className="mt-1 text-sm text-ink-3">
+            Use your EstatePro account to continue. New here?{' '}
+            <Link to="/" className="font-medium text-navy-700 hover:underline">
+              See plans & pricing
+            </Link>
+          </p>
           <form onSubmit={onSubmit} className="mt-8 space-y-4" noValidate>
             <TextField label="Email address" type="email" autoComplete="email" error={errors.email?.message} {...register('email')} />
             <div className="relative">

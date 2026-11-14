@@ -1,5 +1,8 @@
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Download, MapPin, Phone } from 'lucide-react';
+import { Download, Gift, MapPin, Phone } from 'lucide-react';
+import { usePlan } from '@/auth/PlanContext';
+import { ReferralFormModal } from '@/components/forms/ReferralFormModal';
 import { humanize } from '@estatepro/shared';
 import { api } from '@/api';
 import { useApi } from '@/hooks/useApi';
@@ -12,6 +15,49 @@ import { Button } from '@/components/ui/Button';
 import { StatusBadge } from '@/components/ui/Badge';
 import { DataTable } from '@/components/ui/Table';
 import { EmptyState, ErrorState, PageLoader } from '@/components/ui/States';
+
+/** Customers refer friends straight from their portal (Commercial plan and above). */
+function ReferAndEarn() {
+  const { has } = usePlan();
+  const [open, setOpen] = useState(false);
+  const { data } = useApi(() => (has('referrals') ? api.referrals.listReferrals({ pageSize: 10 }) : Promise.resolve(undefined)), [has('referrals')]);
+  if (!data || !data.settings.enabled) return null;
+  const earned = data.items.reduce((t, r) => t + (r.status === 'PAID' || r.status === 'APPROVED' || r.status === 'CONVERTED' ? (r.rewardPaise ?? 0) : 0), 0);
+  return (
+    <Card className="mt-6 overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-4 bg-gradient-to-r from-navy-900 to-navy-700 p-5 text-white">
+        <div className="flex items-center gap-4">
+          <span className="flex size-11 items-center justify-center rounded-xl bg-white/10">
+            <Gift className="size-5 text-emerald-300" aria-hidden />
+          </span>
+          <div>
+            <p className="font-semibold">Refer a friend, earn {data.settings.ruleText.toLowerCase()}</p>
+            <p className="text-sm text-navy-200">Paid once your friend’s booking is approved.{earned > 0 ? ` You have earned ${formatINR(earned)} so far.` : ''}</p>
+          </div>
+        </div>
+        <Button variant="success" onClick={() => setOpen(true)}>
+          Refer a friend
+        </Button>
+      </div>
+      {data.items.length > 0 && (
+        <ul className="divide-y divide-line">
+          {data.items.map((r) => (
+            <li key={r.id} className="flex items-center justify-between gap-3 px-5 py-2.5 text-sm">
+              <span>
+                <span className="font-medium">{r.leadName}</span> <span className="text-xs text-ink-3">· referred {formatDate(r.createdAt)}</span>
+              </span>
+              <span className="flex items-center gap-2">
+                {r.rewardPaise !== undefined && r.status !== 'LOST' && <span className="font-semibold text-emerald-700">{formatINR(r.rewardPaise)}</span>}
+                <StatusBadge status={r.status} label={r.status === 'PENDING' ? 'In progress' : r.status === 'CONVERTED' || r.status === 'APPROVED' ? 'Reward confirmed' : r.status === 'LOST' ? 'Not converted' : undefined} />
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <ReferralFormModal open={open} onClose={() => setOpen(false)} asCustomer rewardText={data.settings.ruleText} />
+    </Card>
+  );
+}
 
 export default function CustomerPortalPage() {
   const { data, error, reload } = useApi(() => api.dashboard.customerDashboard(), []);
@@ -27,6 +73,8 @@ export default function CustomerPortalPage() {
         <StatCard label="Total paid (verified)" value={formatINR(f.totalPaid)} tone="green" />
         <StatCard label="Outstanding balance" value={formatINR(f.outstanding)} tone={f.outstanding > 0 ? 'orange' : 'slate'} />
       </div>
+
+      <ReferAndEarn />
 
       <h2 className="mt-8 mb-3 text-base font-semibold">My bookings</h2>
       {data.bookings.length === 0 ? (

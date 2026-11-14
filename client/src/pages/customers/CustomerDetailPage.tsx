@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { BadgeCheck, CalendarPlus, Pencil, ShieldX } from 'lucide-react';
+import { BadgeCheck, CalendarPlus, ListPlus, Pencil, ShieldX } from 'lucide-react';
 import { humanize } from '@estatepro/shared';
 import { api } from '@/api';
 import { useAuth } from '@/auth/AuthContext';
@@ -18,8 +18,11 @@ import { CustomerFormModal } from '@/components/forms/CustomerFormModal';
 import { BookingFormModal } from '@/components/forms/BookingFormModal';
 import { DocumentsCard } from '@/components/DocumentsCard';
 import { downloadReceipt } from '@/lib/pdf';
+import { ActivityTimeline } from '@/components/crm/ActivityTimeline';
+import { TaskList } from '@/components/crm/TaskList';
+import { TaskFormModal } from '@/components/forms/CrmForms';
 
-type Tab = 'bookings' | 'plots' | 'payments' | 'documents';
+type Tab = 'timeline' | 'bookings' | 'plots' | 'payments' | 'documents';
 
 export default function CustomerDetailPage() {
   const { id = '' } = useParams();
@@ -28,7 +31,9 @@ export default function CustomerDetailPage() {
   const isAdmin = session?.user.role === 'SUPER_ADMIN';
   const { run } = useAction();
   const { data, error, reload } = useApi(() => api.customers.getCustomer(id), [id]);
+  const { data: crm } = useApi(() => api.leads.customerTimeline(id), [id]);
   const [tab, setTab] = useState<Tab>('bookings');
+  const [task, setTask] = useState(false);
   const [edit, setEdit] = useState(false);
   const [book, setBook] = useState(false);
   const [kyc, setKyc] = useState<'VERIFIED' | 'REJECTED' | null>(null);
@@ -110,6 +115,7 @@ export default function CustomerDetailPage() {
                 value={tab}
                 onChange={setTab}
                 tabs={[
+                  { id: 'timeline', label: 'Timeline & follow-ups', count: crm?.tasks.filter((t) => t.status === 'OPEN').length },
                   { id: 'bookings', label: 'Booking history', count: data.bookings.length },
                   { id: 'plots', label: 'Purchased plots', count: data.plots.length },
                   { id: 'payments', label: 'Payments & transactions', count: data.transactions.length },
@@ -117,6 +123,32 @@ export default function CustomerDetailPage() {
                 ]}
               />
             </div>
+            {tab === 'timeline' && crm && (
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
+                  <p className="text-sm text-ink-3">
+                    {crm.fromLead ? (
+                      <>
+                        Converted from lead{' '}
+                        <Link to={`/leads/${crm.fromLead.id}`} className="font-medium text-navy-700 hover:underline">
+                          {crm.fromLead.code}
+                        </Link>{' '}
+                        ({humanize(crm.fromLead.source).toLowerCase()}) – its history is included below.
+                      </>
+                    ) : (
+                      'Calls, notes and reminders for this customer.'
+                    )}
+                  </p>
+                  {can('leads:write') && (
+                    <Button size="sm" variant="secondary" icon={<ListPlus className="size-3.5" />} onClick={() => setTask(true)}>
+                      Follow-up
+                    </Button>
+                  )}
+                </div>
+                {crm.tasks.some((t) => t.status === 'OPEN') && <TaskList tasks={crm.tasks.filter((t) => t.status === 'OPEN')} showAssignee={isAdmin} />}
+                <ActivityTimeline activities={crm.activities} onLog={can('customers:write') ? (type, summary) => run(() => api.leads.logCustomerActivity(c.id, { type, summary }), 'Activity logged') : undefined} />
+              </div>
+            )}
             {tab === 'bookings' && (
               <DataTable
                 rows={data.bookings}
@@ -197,6 +229,7 @@ export default function CustomerDetailPage() {
       </div>
       <CustomerFormModal open={edit} onClose={() => setEdit(false)} customer={c} />
       <BookingFormModal open={book} onClose={() => setBook(false)} customerId={c.id} />
+      <TaskFormModal open={task} onClose={() => setTask(false)} customerId={c.id} defaultTitle={`Call ${c.fullName.split(' ')[0]}`} />
       <ConfirmDialog
         open={!!kyc}
         onClose={() => setKyc(null)}

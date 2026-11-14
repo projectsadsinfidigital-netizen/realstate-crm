@@ -4,6 +4,7 @@ import { ctx, requirePerm } from '../session';
 import { bookingReceipts } from '../engine';
 import type { Database, Project } from '../types';
 import { notFound, validate } from './common';
+import { enforceLimit } from './billing';
 
 export function projectSummary(d: Database, projectId: string) {
   const plots = d.plots.filter((p) => p.projectId === projectId);
@@ -50,6 +51,7 @@ export function createProject(input: unknown) {
   requirePerm(c, 'projects:write');
   const v = validate(projectSchema, input);
   return mutate((d) => {
+    enforceLimit(d, 'projects');
     if (d.projects.some((p) => p.name.toLowerCase() === v.name.toLowerCase()))
       throw new ApiError(409, 'A project with this name already exists.', { name: 'Project name must be unique' });
     const p: Project = {

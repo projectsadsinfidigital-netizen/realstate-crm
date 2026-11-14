@@ -1,6 +1,7 @@
 import { customerSchema, kycUpdateSchema } from '@estatepro/shared';
 import { z } from 'zod';
-import { ApiError, audit, mutate, nextCode, notify, now, read, uid } from '../db';
+import { ApiError, audit, isSeeding, mutate, nextCode, notify, now, read, uid } from '../db';
+import { assertLoginEmailFree } from './identity';
 import { bookingReceipts, reprocessBooking } from '../engine';
 import { canSeeCustomer, ctx, requirePerm } from '../session';
 import type { Customer, Database } from '../types';
@@ -117,6 +118,7 @@ export function createCustomer(input: unknown) {
     if (v.createPortalLogin) {
       if (!v.email) throw new ApiError(422, 'An email is required to create a portal login.', { email: 'Required for portal login' });
       if (d.users.some((u) => u.email === v.email)) throw new ApiError(409, 'This email is already used by another login.', { email: 'Email already in use' });
+      if (!isSeeding()) assertLoginEmailFree(v.email);
       d.users.push({ id: uid(), email: v.email, name: v.fullName, role: 'CUSTOMER', customerId: cu.id, isActive: true });
       cu.hasPortalLogin = true;
     }

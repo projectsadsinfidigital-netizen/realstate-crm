@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { BadgeCheck, CalendarClock, CalendarPlus, Copy, Download, HandCoins, Home, IndianRupee, UserPlus, Users } from 'lucide-react';
+import { BadgeCheck, CalendarClock, CalendarPlus, Copy, Download, HandCoins, Home, IndianRupee, Target, UserPlus, Users } from 'lucide-react';
 import { LEVEL_LABELS } from '@estatepro/shared';
 import { api } from '@/api';
 import { useApi } from '@/hooks/useApi';
@@ -19,6 +19,8 @@ import { axisProps, CHART, ChartTooltip, compactMoneyTick, monthLabel } from '@/
 import { PromotionProgressCard } from '@/components/PromotionProgressCard';
 import { CustomerFormModal } from '@/components/forms/CustomerFormModal';
 import { BookingFormModal } from '@/components/forms/BookingFormModal';
+import { LeadFormModal } from '@/components/forms/LeadFormModal';
+import { CrmSummaryCard } from '@/components/crm/CrmSummaryCard';
 
 export default function BrokerDashboardPage() {
   const { data, error, reload } = useApi(() => api.dashboard.brokerDashboard(), []);
@@ -26,6 +28,7 @@ export default function BrokerDashboardPage() {
   const toast = useToast();
   const [customer, setCustomer] = useState(false);
   const [booking, setBooking] = useState(false);
+  const [lead, setLead] = useState(false);
   if (error) return <ErrorState error={error} onRetry={reload} />;
   if (!data) return <PageLoader />;
   const { broker: b, stats: s, commission: c } = data;
@@ -38,6 +41,9 @@ export default function BrokerDashboardPage() {
         subtitle={isAssistant ? `Assistant${data.sponsor ? ` to ${data.sponsor.fullName}` : ''} · ${b.code}` : `${b.level} · ${LEVEL_LABELS[b.level]} · ${b.code}${data.sponsor ? ` · sponsor ${data.sponsor.fullName}` : ''}`}
         actions={
           <>
+            <Button variant="secondary" icon={<Target className="size-4" />} onClick={() => setLead(true)}>
+              Add lead
+            </Button>
             <Button variant="secondary" icon={<UserPlus className="size-4" />} onClick={() => setCustomer(true)}>
               Register customer
             </Button>
@@ -47,6 +53,10 @@ export default function BrokerDashboardPage() {
           </>
         }
       />
+      <div className="mb-4">
+        <CrmSummaryCard />
+      </div>
+      <LeadFormModal open={lead} onClose={() => setLead(false)} />
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="card flex flex-col justify-between bg-navy-900 p-5 text-white lg:col-span-1">
           <div>

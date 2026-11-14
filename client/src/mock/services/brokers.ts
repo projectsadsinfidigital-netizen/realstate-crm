@@ -1,10 +1,12 @@
 import { assignSponsorSchema, brokerSchema, brokerStatusSchema, brokerUpdateSchema, type BrokerLevel } from '@estatepro/shared';
 import { z } from 'zod';
-import { ApiError, audit, mutate, nextCode, now, read, uid } from '../db';
+import { ApiError, audit, isSeeding, mutate, nextCode, now, read, uid } from '../db';
+import { assertLoginEmailFree } from './identity';
 import { assertValidSponsor, directDownline, downlineIds, nextLevel, personalSales, promotionMetrics } from '../engine';
 import { brokerScope, ctx, requirePerm } from '../session';
 import type { Broker, Database } from '../types';
 import { lookups, matches, notFound, paginate, validate } from './common';
+import { enforceLimit } from './billing';
 
 export function brokerStats(d: Database, brokerId: string) {
   const own = personalSales(d, brokerId);
@@ -124,8 +126,10 @@ export function createBroker(input: unknown) {
   requirePerm(c, 'brokers:write');
   const v = validate(brokerSchema, input);
   return mutate((d) => {
+    enforceLimit(d, 'users');
     if (d.brokers.some((b) => b.mobile === v.mobile)) throw new ApiError(409, 'A broker with this mobile already exists.', { mobile: 'Mobile already registered' });
     if (d.users.some((u) => u.email === v.email)) throw new ApiError(409, 'This email is already used by another login.', { email: 'Email already in use' });
+    if (!isSeeding()) assertLoginEmailFree(v.email);
     let sponsorId = v.sponsorId ?? null;
     if (!sponsorId && v.sponsorReferralCode) {
       const s = d.brokers.find((b) => b.referralCode === v.sponsorReferralCode);
@@ -149,7 +153,7 @@ export function createBroker(input: unknown) {
       isActive: true,
     };
     d.brokers.push(broker);
-    d.users.push({ id: uid(), email: v.email, name: v.fullName, role: v.role, brokerId: id, isActive: true });
+    d.users.push({ id: uid(), email: v.email, name: v.fullName, role: v.role, brokerId: id, isActive: true, password: v.password });
     if (sponsorId) d.sponsorChanges.push({ id: uid(), brokerId: id, fromSponsorId: null, toSponsorId: sponsorId, changedAt: now(), changedBy: c.actor.name, reason: 'Joined' });
     audit(d, c.actor, 'BROKER_CREATED', 'Broker', id, `Added ${v.role.toLowerCase()} ${broker.fullName} (${broker.code}), referral ${broker.referralCode}.`);
     return broker;

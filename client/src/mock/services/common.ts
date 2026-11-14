@@ -47,6 +47,9 @@ export function matches(q: string | undefined, ...fields: (string | undefined)[]
   return fields.some((f) => f?.toLowerCase().includes(s));
 }
 
+/** Calendar day (YYYY-MM-DD) in the viewer's time zone – ISO strings are UTC, so slicing them is wrong in IST. */
+export const localDay = (iso: string) => new Date(iso).toLocaleDateString('en-CA');
+
 export function inRange(iso: string, from?: Date, to?: Date) {
   const t = new Date(iso).getTime();
   if (from && t < from.getTime()) return false;

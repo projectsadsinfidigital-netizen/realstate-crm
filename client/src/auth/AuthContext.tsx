@@ -4,9 +4,11 @@ import { api } from '@/api';
 import type { Broker, Customer, User } from '@/mock/types';
 
 interface Session {
-  user: User;
+  user: Omit<User, 'password'>;
   broker?: Broker;
   customer?: Customer;
+  /** The company (tenant) this login belongs to. */
+  tenant: { id: string; name: string; isDemo: boolean };
 }
 
 interface AuthValue {

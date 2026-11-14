@@ -5,6 +5,7 @@ import { bookingReceipts, reprocessBooking, reverseForCancellation, syncPlotStat
 import { canSeeCustomer, ctx, requirePerm } from '../session';
 import type { Booking } from '../types';
 import { lookups, matches, notFound, paginate, validate } from './common';
+import { onBookingApproved, onBookingCancelled } from './referrals';
 
 export function listBookings(query: unknown = {}) {
   const c = ctx();
@@ -132,6 +133,7 @@ export function decideBooking(id: string, input: unknown) {
     } else {
       generated = reprocessBooking(d, b.id, c.actor);
       syncPlotStatus(d, b);
+      onBookingApproved(d, b, c.actor);
     }
     audit(d, c.actor, v.decision === 'APPROVED' ? 'BOOKING_APPROVED' : 'BOOKING_REJECTED', 'Booking', b.id, `${b.code} ${v.decision.toLowerCase()}${v.remarks ? ` – ${v.remarks}` : ''}.`, true);
     notify(d, userIdForBroker(d, b.brokerId), `Booking ${v.decision.toLowerCase()}`, `${b.code} for plot ${plot.plotNumber} was ${v.decision.toLowerCase()}.`, `/bookings/${b.id}`);
@@ -153,6 +155,7 @@ export function cancelBooking(id: string, input: unknown) {
     if (plot.bookingId === b.id)
       Object.assign(plot, { status: 'AVAILABLE', customerId: undefined, brokerId: undefined, bookingId: undefined, bookingDate: undefined, updatedAt: now() });
     reverseForCancellation(d, b, c.actor);
+    onBookingCancelled(d, b, c.actor);
     const { net } = bookingReceipts(d, b.id);
     audit(d, c.actor, 'BOOKING_CANCELLED', 'Booking', b.id, `${b.code} cancelled – ${v.reason}. ${net > 0 ? `${formatINR(net)} received; record a refund entry.` : ''}`, true);
     return { booking: b, refundableAmountPaise: net };

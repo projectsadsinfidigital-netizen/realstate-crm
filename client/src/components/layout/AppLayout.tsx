@@ -1,19 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, ChevronDown, CircleHelp, LogOut, Menu, RotateCcw, Search, X } from 'lucide-react';
+import { Bell, ChevronDown, CircleHelp, Lock, LogOut, Menu, RotateCcw, Search, X } from 'lucide-react';
 import { LEVEL_LABELS } from '@estatepro/shared';
 import { api } from '@/api';
-import { useAuth } from '@/auth/AuthContext';
+import { homePath, useAuth } from '@/auth/AuthContext';
+import { usePlan } from '@/auth/PlanContext';
 import { useApi, useDebounced } from '@/hooks/useApi';
-import { cn, formatDateTime } from '@/lib/format';
+import { cn, formatDate, formatDateTime } from '@/lib/format';
 import { Avatar } from '@/components/ui/Card';
 import { ConfirmDialog, Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import { navFor, ROLE_LABEL } from './nav';
 
 function Logo({ compact }: { compact?: boolean }) {
+  const { session } = useAuth();
   return (
-    <Link to="/" className="flex items-center gap-2.5" aria-label="EstatePro home">
+    <Link to={session ? homePath(session.user.role) : '/'} className="flex items-center gap-2.5" aria-label="EstatePro dashboard">
       <svg viewBox="0 0 32 32" className="size-8 shrink-0" aria-hidden>
         <rect width="32" height="32" rx="8" fill="#12305a" />
         <path d="M8 23V14l8-6 8 6v9h-5v-6h-6v6z" fill="none" stroke="#34D399" strokeWidth="2.2" strokeLinejoin="round" />
@@ -29,13 +31,16 @@ function Logo({ compact }: { compact?: boolean }) {
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { session } = useAuth();
+  const { info, has } = usePlan();
   if (!session) return null;
   const groups = navFor(session.user.role);
+  const isAdmin = session.user.role === 'SUPER_ADMIN';
   return (
     <div className="flex h-full flex-col bg-navy-900 text-navy-200">
-      <div className="flex h-16 items-center px-5">
+      <div className="flex h-16 flex-col justify-center px-5">
         <Logo />
       </div>
+      {session.tenant.name && <p className="-mt-2 mb-2 truncate px-5 text-[11px] font-medium text-navy-200/70" title={session.tenant.name}>{session.tenant.name}</p>}
       <nav className="flex-1 space-y-5 overflow-y-auto px-3 pt-2 pb-6" aria-label="Main">
         {groups.map((g, i) => (
           <div key={i}>
@@ -57,7 +62,8 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                     {({ isActive }) => (
                       <>
                         <it.icon className={cn('size-[18px] shrink-0', isActive ? 'text-emerald-400' : 'text-navy-200/70')} aria-hidden />
-                        {it.label}
+                        <span className="flex-1">{it.label}</span>
+                        {it.feature && !has(it.feature) && <Lock className="size-3.5 text-navy-200/50" aria-label="Not in your plan" />}
                       </>
                     )}
                   </NavLink>
@@ -68,6 +74,17 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         ))}
       </nav>
       <div className="border-t border-white/10 p-4 text-[11px] text-navy-200/60">
+        {info && isAdmin && (
+          <Link to="/billing" onClick={onNavigate} className="mb-2 flex items-center justify-between rounded-lg bg-white/5 px-3 py-2 text-xs text-navy-200 hover:bg-white/10">
+            <span>
+              <span className="block font-semibold text-white">{info.plan.name} plan</span>
+              <span className="block text-[11px] text-navy-200/70">
+                {info.subscription.status === 'CANCELLED' ? 'Ended' : info.subscription.cancelAtPeriodEnd ? 'Ends' : 'Renews'} {formatDate(info.subscription.currentPeriodEnd)}
+              </span>
+            </span>
+            {info.plan.id !== 'ENTERPRISE' && <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">Upgrade</span>}
+          </Link>
+        )}
         Prototype build · data stored in this browser
       </div>
     </div>
@@ -221,13 +238,14 @@ function ProfileMenu() {
           <div className="border-b border-line px-4 py-3">
             <p className="text-sm font-semibold">{user.name}</p>
             <p className="truncate text-xs text-ink-3">{user.email}</p>
+            <p className="mt-1 truncate text-xs font-medium text-navy-700">{session.tenant.name}</p>
           </div>
           {broker && (
             <Link role="menuitem" to={`/brokers/${broker.id}`} className="block px-4 py-2 text-sm hover:bg-slate-50" onClick={() => setOpen(false)}>
               My profile
             </Link>
           )}
-          {user.role === 'SUPER_ADMIN' && (
+          {user.role === 'SUPER_ADMIN' && session.tenant.isDemo && (
             <button role="menuitem" type="button" className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm hover:bg-slate-50" onClick={() => setConfirmReset(true)}>
               <RotateCcw className="size-4 text-ink-3" aria-hidden /> Reset demo data
             </button>
@@ -272,6 +290,7 @@ function HelpButton() {
       </button>
       <Modal open={open} onClose={() => setOpen(false)} title="How EstatePro works" size="md">
         <ol className="list-decimal space-y-2 pl-5 text-sm text-ink-2">
+          <li>Capture every enquiry as a <b>lead</b>, schedule <b>follow-ups</b> and <b>site visits</b>, and move it along the pipeline. Converting a lead creates the customer.</li>
           <li>Register the <b>customer</b> (duplicate mobile numbers are blocked) and verify their KYC.</li>
           <li>Create a <b>booking</b> on an available plot – the plot is held immediately so it cannot be double-booked.</li>
           <li>An admin <b>approves</b> the booking.</li>
@@ -283,6 +302,31 @@ function HelpButton() {
         <p className="mt-4 rounded-lg bg-slate-50 p-3 text-xs text-ink-3">Prototype: all data lives in this browser. Use “Reset demo data” in the profile menu to start over.</p>
       </Modal>
     </>
+  );
+}
+
+function SubscriptionBanner() {
+  const { info } = usePlan();
+  const { session } = useAuth();
+  if (!info || session?.user.role !== 'SUPER_ADMIN') return null;
+  const s = info.subscription;
+  if (s.status === 'ACTIVE' && !s.cancelAtPeriodEnd) return null;
+  const tone = s.status === 'CANCELLED' || s.status === 'PAST_DUE' ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-900';
+  const msg =
+    s.status === 'CANCELLED'
+      ? 'Your subscription has ended. Reactivate to keep adding leads, bookings and payments.'
+      : s.status === 'PAST_DUE'
+        ? 'Your last invoice is unpaid. Pay it to avoid interruption.'
+        : s.status === 'TRIAL'
+          ? `Free trial – ends ${formatDate(s.trialEndsAt ?? s.currentPeriodEnd)}. Choose a plan to continue without interruption.`
+          : `Your ${info.plan.name} plan is set to end on ${formatDate(s.currentPeriodEnd)}.`;
+  return (
+    <div className={cn('flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-sm sm:px-6 lg:px-8', tone)}>
+      <span>{msg}</span>
+      <Link to="/billing" className="font-semibold underline underline-offset-2">
+        Manage plan
+      </Link>
+    </div>
   );
 }
 
@@ -321,6 +365,7 @@ export function AppLayout() {
             <ProfileMenu />
           </div>
         </header>
+        <SubscriptionBanner />
         <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8">
           <Outlet />
         </main>

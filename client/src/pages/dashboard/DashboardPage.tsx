@@ -13,6 +13,7 @@ import { DataTable } from '@/components/ui/Table';
 import { ButtonLink } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/Page';
 import { ErrorState, PageLoader, EmptyState } from '@/components/ui/States';
+import { CrmSummaryCard } from '@/components/crm/CrmSummaryCard';
 import { axisProps, CHART, ChartTooltip, compactMoneyTick, Legend, monthLabel, SegmentBar } from '@/components/charts';
 
 export default function DashboardPage() {
@@ -72,6 +73,8 @@ export default function DashboardPage() {
             <StatCard label="Pending commission" value={formatINRCompact(data.cards.commissionPending)} hint={`${data.pendingCommissionCount} awaiting approval`} icon={<CalendarClock className="size-5" />} tone="orange" to="/commissions/ledger?approval=PENDING" />
             <StatCard label="Paid commission" value={formatINRCompact(data.cards.commissionPaid)} hint={`${formatINRCompact(data.cards.commissionPayable)} approved, unpaid`} icon={<BadgeCheck className="size-5" />} tone="green" />
           </div>
+
+          <CrmSummaryCard />
 
           <div className="grid gap-4 lg:grid-cols-5">
             <Card className="lg:col-span-3">
