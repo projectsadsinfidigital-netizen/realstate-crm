@@ -1,75 +1,97 @@
-# EstatePro – Real Estate Management & Broker Commission System
+# Real Estate Management SaaS
 
-**Frontend prototype.** Every screen and button works, but the backend is simulated in the browser
-(data is kept in `localStorage`). The UI is wired so a real REST backend can replace the mock layer
-without changing any page.
+Multi-tenant SaaS for real estate companies: projects, layouts, plots / flats / commercial units, customers,
+ownership, bookings, payments, brokers and commissions, documents and reports.
+**Not a lead-management CRM.**
 
-## Run
+Each company works in its own isolated workspace (`<company>.yourdomain.com`); the platform owner manages
+companies, plans and subscriptions from the Super Admin panel (`admin.yourdomain.com`). The public website with pricing and registration is `yourdomain.com`.
+
+| Layer | Tech |
+|---|---|
+| Web | React 19, TypeScript, Vite, Tailwind CSS 4, shadcn/ui-style components, React Router, TanStack Query, React Hook Form, Zod, Lucide |
+| API | Node.js, Express 5, TypeScript, Zod, Prisma 7 (pg driver adapter), jose |
+| Platform | Supabase: PostgreSQL (with Row Level Security), Auth, Storage |
+| Tests | Vitest, Supertest, embedded PostgreSQL 17 (no Docker) |
+
+## Quick start
 
 ```bash
+cp .env.example .env        # fill in your Supabase project values (see docs/deployment.md)
 npm install
-npm run dev        # http://localhost:5173
-npm run build      # type-check + production build (client/dist)
+npm run db:migrate          # apply migrations (incl. RLS)
+npm run db:seed             # plans, super admin, 2 demo companies
+npm run dev:api             # http://localhost:4000/api/v1   – docs: /api/v1/docs
+npm run dev:marketing       # public website     http://localhost:5173
+npm run dev:tenant          # company workspace  http://sunrise.localhost:5174
+npm run dev:admin           # Super Admin panel  http://admin.localhost:5175
 ```
 
-Requires Node 20.19+.
+Open `http://sunrise.localhost:5174` (Company A), `http://greenfield.localhost:5174` (Company B),
+`http://admin.localhost:5175` (Super Admin) or `http://localhost:5173` (public website). Demo logins: `superadmin@example.com`,
+`sunrise.owner@example.com` (company owner), `sunrise.admin@example.com`, `sunrise.manager@example.com`, `sunrise.broker@example.com`, … with the password you set in `SEED_DEMO_PASSWORD`.
 
-### Demo accounts (also offered as one-click buttons on the login page)
+## Commands
 
-| Role | Email | Password |
-|---|---|---|
-| Super Admin | admin@estatepro.in | Admin@123 |
-| Broker (P2, has a team) | amit.kulkarni@estatepro.in | Broker@123 |
-| Customer | priya.sharma@example.in | Customer@123 |
+| Command | What |
+|---|---|
+| `npm test` | API test suite (starts its own throwaway Postgres – no Supabase needed) |
+| `npm run typecheck` | TypeScript, all packages |
+| `npm run lint` | ESLint |
+| `npm run build` | shared-types → API (`apps/api/dist`) → web (`apps/web/dist`) |
+| `npm run db:migrate` / `db:seed` / `db:generate` | database |
+| `npm run build:legacy` | the old prototype in `client/` (current Vercel deployment) |
 
-Every broker and assistant can sign in with `Broker@123`, and every customer who has a portal login with `Customer@123`.
-Use **Profile menu → Reset demo data** (or Settings → Demo data) to restore the sample data.
-
-## Structure
+## Repository
 
 ```
-shared/src/          enums, Zod validation schemas, role→permission map (reusable by the future backend)
-client/src/
-  api/index.ts       API facade used by all pages – each method maps to a REST route (see comments)
-  api/http.ts        Axios instance + error mapping, ready for the real backend
-  mock/              PROTOTYPE BACKEND – delete when the real API exists
-    types.ts         domain DTOs (money = integer paise, % = integer units of 0.0001 %)
-    db.ts            localStorage store with atomic mutate() ("DB transaction") + audit/notify
-    engine.ts        commission engine, promotion engine, hierarchy rules
-    services/*.ts    one module per resource with validation, RBAC and data scoping
-    seed.ts          replays ~12 months of activity through the real services
-  pages/             24 screens (admin, broker, customer)
-  components/        design system (ui/), forms, layout, charts
+apps/api            Express API (modules: auth, users, roles, companies, audit-logs, subscriptions …)
+apps/marketing      public website: home, pricing, registration (yourdomain.com)
+apps/super-admin    platform Super Admin panel (admin.yourdomain.com)
+apps/tenant         company workspace for owner, admins, brokers, customers (<company>.yourdomain.com)
+packages/shared-types  permission catalogue, roles, enums, DTOs, zod schemas (validation)
+packages/ui         shared React components, layout, sign-in, API client, hooks
+packages/utils      money / date formatting, PDF documents
+prisma/             schema, migrations (incl. RLS), seed
+docs/               architecture, database, API, tenant isolation, security, deployment
+client/, shared/    legacy browser-only prototype – not used by the new app
 ```
 
-## Business rules implemented
+## Documentation
 
-- **Money** is never floating point: integer paise, BigInt multiplication, half-up rounding.
-- **Plot price** = area × rate, computed by the service on save. Price is locked once a plot is booked or sold.
-- **No double booking:** a plot must be AVAILABLE when the booking commits, and it is put on hold atomically. Only one active booking is allowed per plot.
-- **Duplicate customers** are blocked by the normalised Indian mobile number.
-- **Payments** stay PENDING until an admin verifies them. Overpayments, duplicate references and refunds above the amount received are rejected.
-- **Commission engine**
-  - Runs only on verified payments, so an unverified payment never earns commission.
-  - The base is configurable: each verified receipt, or the full price once the plot is fully paid.
-  - Pays direct commission to the selling broker, plus optional upline commission for N generations.
-  - Eligibility rules: the booking must be approved, the customer's KYC verified and the broker active.
-  - An idempotency key per payment, beneficiary and type prevents duplicate commission.
-  - Each record stores the config version and the beneficiary's level at calculation time.
-  - Publishing new rules creates a new version; history is never recalculated.
-  - Refunds post reversal entries. A cancellation voids unpaid commission and claws back commission already paid.
-- **Hierarchy:** every broker gets a unique referral code. Self-sponsorship and circular sponsorship are rejected, and sponsor changes are recorded.
-- **Promotions:** P2 and P3 criteria are set by the admin; nothing is evaluated without them. Brokers are evaluated after each verified payment and on demand. A broker is promoted automatically, or an approval request is raised, depending on the rule. History is kept.
-- **Role scoping:** brokers see only their own customers, bookings and commission, plus aggregated downline data. Customers see only their own records.
-- **Audit log:** covers logins, plot changes, booking decisions, verifications, commission approvals and payouts, promotions and settings changes. Financial entries are flagged.
+* [Architecture](docs/architecture.md)
+* [Payment workflow](docs/payment-workflow.md)
+* [Property management](docs/property-management.md)
+* [Booking workflow](docs/booking-workflow.md)
+* [Commission engine](docs/commission-engine.md)
+* [Roles and access](docs/roles-and-access.md)
+* [Package limits](docs/package-limits.md)
+* [Installment reminders](docs/reminders.md)
+* [Tenant isolation](docs/tenant-isolation.md)
+* [Database](docs/database.md)
+* [API](docs/api.md)
+* [Security](docs/security.md)
+* [Deployment](docs/deployment.md)
 
-## Backend hand-off
+## Status
 
-1. Implement the endpoints listed next to each module in `client/src/api/index.ts`, returning the DTOs in `mock/types.ts`.
-2. Reuse `shared/` for request validation and the permission map. Port `mock/engine.ts` to the server, inside DB transactions.
-3. Replace each `asyncify(module)` with Axios calls through `http.ts`, then delete `src/mock`.
-
-**Prototype-only shortcuts, to be replaced:**
-- Demo passwords in `mock/services/auth.ts`. Use bcrypt and JWT instead.
-- Documents over 400 KB are stored as metadata only.
-- Exported PDFs print "Rs." because the built-in PDF fonts have no ₹ glyph. Embed a font such as Noto Sans to print ₹.
+* **Phase 1** foundation – Supabase auth, tenant resolution, RBAC, row-level security, isolation tests.
+* **Phase 2** SaaS platform – public sign-up with 14-day trial, plans (monthly/annual + savings), checkout with
+  18 % GST (exclusive), test-mode payments, renewal/plan change/cancel, 7-day grace, expiry → read-only,
+  invoices, plan limits & modules, Super Admin dashboard/companies/plans/subscriptions/payments/settings,
+  company user management. See [payment workflow](docs/payment-workflow.md).
+* **Phase 3** real estate core – projects, layouts, property inventory (unit-converted pricing, bulk plots,
+  status with optimistic locking, CSV), customers with KYC references, ownership & transfers, private
+  documents, real-data dashboard. See [property management](docs/property-management.md).
+* **Phase 4** bookings & finance – booking wizard with plot-grid selection, double-booking protection,
+  confirmation & allotment letter, payments with verification and PDF receipts, reversals, installment
+  schedules with reminders, price adjustments and cancellations with approval, refunds, sale completion with
+  ownership, customer portal. See [booking workflow](docs/booking-workflow.md).
+* **Phase 5** brokers & commission – broker registration with referral codes, network org chart, P1–P3 levels
+  with effective-dated rates (P1 = 2 %), idempotent commission ledger, upline (stacked/split, off by default),
+  approvals, payouts, clawbacks, promotions, broker dashboard, notifications. See
+  [commission engine](docs/commission-engine.md).
+* **Phase B** roles & access – tenant owner (protected, transferable), owner-controlled admin permissions, broker project assignments enforced by RLS. See [roles and access](docs/roles-and-access.md).
+* **Phase C** package limits – per-plan limits for projects, admin users, brokers, customers, properties and storage; Super Admin overrides with reason and audit; race-safe enforcement; usage bars. See [package limits](docs/package-limits.md).
+* **Customer statement** – per-customer account statement (bookings, installment schedule, payments, refunds, overdue) on screen, as PDF and as Excel/CSV; customers can download their own from the portal.
+* **Reminders & dashboard** – automatic installment reminders (email + portal, log, settings, manual send); dashboard with collections, overdue, items needing attention and collections due. See [reminders](docs/reminders.md).

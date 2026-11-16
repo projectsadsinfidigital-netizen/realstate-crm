@@ -1,0 +1,15 @@
+{
+  "name": "@rems/utils",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Framework-free helpers shared by the frontends: money and date formatting, PDF documents.",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@rems/shared-types": "0.1.0",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9"
+  }
+}

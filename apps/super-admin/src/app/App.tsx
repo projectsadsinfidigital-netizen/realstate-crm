@@ -1,0 +1,39 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { ShieldCheck } from 'lucide-react';
+import { AppShell } from '@rems/ui/components/layout/AppShell';
+import { RequireAuth, guarded as g } from '@rems/ui/auth/guards';
+import { LoginPage } from '@rems/ui/auth/LoginPage';
+import { AuditLogPage } from '@rems/ui/features/AuditLogPage';
+import { PlatformDashboard } from '@/features/PlatformDashboard';
+import { CompaniesPage } from '@/features/CompaniesPage';
+import { CompanyAdminDetailPage } from '@/features/CompanyAdminPages';
+import { PaymentsAdminPage, PlansAdminPage, PlatformSettingsPage, SubscriptionsAdminPage } from '@/features/PlatformPages';
+import { PLATFORM_NAV } from './nav';
+
+/** Platform Super Admin panel: admin.yourdomain.com (local: admin.localhost:5175). Separate from company workspaces. */
+export function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route
+          element={
+            <RequireAuth context="PLATFORM">
+              <AppShell sections={PLATFORM_NAV} brandIcon={ShieldCheck} />
+            </RequireAuth>
+          }
+        >
+          <Route index element={<PlatformDashboard />} />
+          <Route path="companies" element={g(['platform:companies:read'], <CompaniesPage />)} />
+          <Route path="companies/:id" element={g(['platform:companies:read'], <CompanyAdminDetailPage />)} />
+          <Route path="plans" element={g(['platform:plans:manage'], <PlansAdminPage />)} />
+          <Route path="subscriptions" element={g(['platform:subscriptions:manage'], <SubscriptionsAdminPage />)} />
+          <Route path="payments" element={g(['platform:payments:read'], <PaymentsAdminPage />)} />
+          <Route path="settings" element={g(['platform:settings:manage'], <PlatformSettingsPage />)} />
+          <Route path="audit-logs" element={g(['platform:audit:read'], <AuditLogPage />)} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
+  );
+}

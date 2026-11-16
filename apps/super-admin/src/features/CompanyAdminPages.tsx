@@ -1,0 +1,395 @@
+import { useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import type { z } from 'zod';
+import { ArrowLeft, Loader2, PauseCircle, PlayCircle, Power } from 'lucide-react';
+import {
+  humanize,
+  LIMIT_INFO,
+  registerCompanySchema,
+  updateCompanySchema,
+  type CompanyDetailDto,
+  type CompanyMemberItem,
+  type LimitKey,
+  type PublicPricing,
+} from '@rems/shared-types';
+import { OwnerCard } from '@rems/ui/features/OwnerCard';
+import { UsageBars } from '@rems/ui/features/UsageBars';
+import { ErrorState, LoadingSkeleton, PageHeader, StatusBadge } from '@rems/ui/components/common';
+import { ConfirmDialog } from '@rems/ui/components/common/feedback';
+import { Button } from '@rems/ui/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, Input } from '@rems/ui/components/ui/primitives';
+import { Dialog, FormField, Select, Textarea } from '@rems/ui/components/ui/form';
+import { useAuth } from '@rems/ui/auth/AuthProvider';
+import { CompanyProfileFields, companyFormValues } from '@rems/ui/features/CompanyProfileFields';
+import { useCrudMutation } from '@rems/ui/hooks/useCrudMutation';
+import { formatINR } from '@rems/utils/format';
+import { formatDate } from '@rems/ui/lib/utils';
+import { api } from '@rems/ui/services/api';
+
+type RIn = z.input<typeof registerCompanySchema>;
+type ROut = z.output<typeof registerCompanySchema>;
+
+export function RegisterCompanyDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const pricing = useQuery({ queryKey: ['pricing'], queryFn: () => api.get<PublicPricing>('/plans') });
+  const form = useForm<RIn, unknown, ROut>({
+    resolver: zodResolver(registerCompanySchema),
+    defaultValues: { companyName: '', slug: '', adminName: '', email: '', password: '', planCode: 'BASIC', billingCycle: 'MONTHLY' },
+  });
+  const m = useCrudMutation((v: ROut) => api.post('/companies', v), {
+    success: 'Company registered with a trial subscription.',
+    invalidate: [['companies'], ['platform-dashboard']],
+    onSuccess: () => (form.reset(), onClose()),
+  });
+  const e = form.formState.errors;
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Register company"
+      description="Creates the company, its owner login and a trial subscription. If the email already has a login it is linked."
+      size="lg"
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={form.handleSubmit((v) => m.mutate(v))} disabled={m.isPending}>
+            {m.isPending && <Loader2 className="animate-spin" />} Register
+          </Button>
+        </>
+      }
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField label="Company name" required error={e.companyName?.message}>
+          <Input {...form.register('companyName')} />
+        </FormField>
+        <FormField label="Subdomain" required error={e.slug?.message}>
+          <Input {...form.register('slug')} />
+        </FormField>
+        <FormField label="Owner name" required error={e.adminName?.message}>
+          <Input {...form.register('adminName')} />
+        </FormField>
+        <FormField label="Owner email" required error={e.email?.message}>
+          <Input type="email" {...form.register('email')} />
+        </FormField>
+        <FormField label="Initial password" required error={e.password?.message}>
+          <Input type="password" {...form.register('password')} autoComplete="new-password" />
+        </FormField>
+        <FormField label="Phone" error={e.phone?.message}>
+          <Input {...form.register('phone')} />
+        </FormField>
+        <FormField label="Plan" required>
+          <Select {...form.register('planCode')}>
+            {pricing.data?.plans.map((p) => (
+              <option key={p.code} value={p.code}>
+                {p.name}
+              </option>
+            ))}
+          </Select>
+        </FormField>
+        <FormField label="Billing cycle" required>
+          <Select {...form.register('billingCycle')}>
+            <option value="MONTHLY">Monthly</option>
+            <option value="ANNUAL">Annual</option>
+          </Select>
+        </FormField>
+      </div>
+    </Dialog>
+  );
+}
+
+type UIn = z.input<typeof updateCompanySchema>;
+type UOut = z.output<typeof updateCompanySchema>;
+
+export function CompanyAdminDetailPage() {
+  const { id = '' } = useParams();
+  const { can } = useAuth();
+  const [action, setAction] = useState<'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED' | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [override, setOverride] = useState<LimitKey | null>(null);
+  const q = useQuery({ queryKey: ['company', id], queryFn: () => api.get<CompanyDetailDto>(`/companies/${id}`) });
+  const status = useCrudMutation((v: { status: string; reason: string }) => api.patch(`/companies/${id}/status`, v), {
+    success: 'Company status changed.',
+    invalidate: [['company', id], ['companies'], ['platform-dashboard']],
+    onSuccess: () => setAction(null),
+  });
+
+  if (q.isLoading) return <LoadingSkeleton rows={6} />;
+  if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
+  const c = q.data!;
+  const manage = can('platform:companies:manage');
+  const canOverride = can('platform:subscriptions:manage');
+  const u = c.usage;
+
+  return (
+    <>
+      <Link to="/companies" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="size-4" /> Companies
+      </Link>
+      <PageHeader
+        title={c.name}
+        description={`${c.slug} · registered ${formatDate(c.createdAt)} · viewing is recorded in the company's audit log`}
+        actions={
+          manage && (
+            <>
+              {c.status !== 'ACTIVE' && (
+                <Button variant="outline" onClick={() => setAction('ACTIVE')}>
+                  <PlayCircle /> Activate
+                </Button>
+              )}
+              {c.status === 'ACTIVE' && (
+                <Button variant="outline" onClick={() => setAction('SUSPENDED')}>
+                  <PauseCircle /> Suspend
+                </Button>
+              )}
+              {c.status !== 'DEACTIVATED' && (
+                <Button variant="outline" onClick={() => setAction('DEACTIVATED')}>
+                  <Power /> Deactivate
+                </Button>
+              )}
+              <Button onClick={() => setEditing(true)}>Edit</Button>
+            </>
+          )
+        }
+      />
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card>
+          <CardHeader className="flex-row items-center justify-between">
+            <CardTitle>Company</CardTitle>
+            <StatusBadge status={c.status} />
+          </CardHeader>
+          <CardContent className="space-y-1.5 text-sm">
+            <p>{c.legalName ?? c.name}</p>
+            {c.gstin && <p>GSTIN {c.gstin}</p>}
+            <p className="text-muted-foreground">{[c.address, c.city, c.state, c.pincode].filter(Boolean).join(', ') || 'No address'}</p>
+            <p className="text-muted-foreground">{[c.email, c.phone].filter(Boolean).join(' · ')}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex-row items-center justify-between">
+            <CardTitle>Subscription</CardTitle>
+            {c.subscription && <StatusBadge status={c.subscription.status} />}
+          </CardHeader>
+          <CardContent className="space-y-1.5 text-sm">
+            {c.subscription ? (
+              <>
+                <p>
+                  {c.subscription.plan.name} · {humanize(c.subscription.billingCycle)} · {formatINR(c.subscription.priceSnapshot)}
+                </p>
+                <p className="text-muted-foreground">Period ends {formatDate(c.subscription.currentPeriodEnd)}</p>
+                {c.subscription.graceEndsAt && <p className="text-muted-foreground">Grace until {formatDate(c.subscription.graceEndsAt)}</p>}
+              </>
+            ) : (
+              <p className="text-muted-foreground">No subscription</p>
+            )}
+          </CardContent>
+        </Card>
+        <CompanyOwner company={c} canTransfer={manage} />
+      </div>
+      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle>Package limits &amp; usage</CardTitle>
+            <CardDescription>
+              {u.planName ? `${u.planName} plan values` : 'No plan'} unless a custom limit is set for this company. Lowering a limit never deletes data – it only
+              blocks new records.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <UsageBars
+              usage={u}
+              action={(k) =>
+                canOverride && (
+                  <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setOverride(k)}>
+                    Change
+                  </Button>
+                )
+              }
+            />
+          </CardContent>
+        </Card>
+        <LimitHistory companyId={c.id} />
+      </div>
+      {override && <LimitOverrideDialog company={c} limitKey={override} onClose={() => setOverride(null)} />}
+      {editing && <EditCompanyDialog company={c} onClose={() => setEditing(false)} />}
+      <ConfirmDialog
+        open={!!action}
+        title={`${action === 'ACTIVE' ? 'Activate' : action === 'SUSPENDED' ? 'Suspend' : 'Deactivate'} ${c.name}?`}
+        message={
+          action === 'ACTIVE'
+            ? 'Users of this company can sign in again.'
+            : 'Users of this company will not be able to sign in. No data is deleted.'
+        }
+        confirmLabel="Confirm"
+        destructive={action !== 'ACTIVE'}
+        requireReason
+        pending={status.isPending}
+        onConfirm={(reason) => action && status.mutate({ status: action, reason })}
+        onClose={() => setAction(null)}
+      />
+    </>
+  );
+}
+
+/** Set a custom value for one limit (number, unlimited or not included), or go back to the plan value. */
+function LimitOverrideDialog({ company, limitKey, onClose }: { company: CompanyDetailDto; limitKey: LimitKey; onClose: () => void }) {
+  const u = company.usage;
+  const info = LIMIT_INFO[limitKey];
+  const current = u.overrides[limitKey];
+  const [mode, setMode] = useState<'NUMBER' | 'UNLIMITED' | 'PLAN'>(current ? (current.max === null ? 'UNLIMITED' : 'NUMBER') : 'NUMBER');
+  const [max, setMax] = useState(current?.max ?? u.limits[limitKey] ?? u.used[limitKey]);
+  const [reason, setReason] = useState('');
+  const m = useCrudMutation(
+    () =>
+      api.patch(
+        `/companies/${company.id}/limits`,
+        mode === 'PLAN' ? { action: 'CLEAR', key: limitKey, reason } : { action: 'SET', key: limitKey, max: mode === 'UNLIMITED' ? null : max, reason },
+      ),
+    { success: 'Limit updated.', invalidate: [['company', company.id], ['limit-history', company.id]], onSuccess: onClose },
+  );
+  const plan = u.planLimits[limitKey];
+  const below = mode === 'NUMBER' && max < u.used[limitKey];
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`${info.label} for ${company.name}`}
+      description={`In use: ${u.used[limitKey].toLocaleString('en-IN')}${limitKey === 'storageMb' ? ' MB' : ''} · plan value: ${plan === null ? 'unlimited' : plan === 0 ? 'not included' : plan}`}
+      size="sm"
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={() => m.mutate(undefined)} disabled={m.isPending || reason.trim().length < 3 || (mode === 'PLAN' && !current)}>
+            {m.isPending && <Loader2 className="animate-spin" />} Save
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4 text-sm">
+        <div className="space-y-2">
+          {(
+            [
+              ['NUMBER', 'Custom number'],
+              ['UNLIMITED', 'Unlimited for this company'],
+              ['PLAN', 'Use the plan value'],
+            ] as const
+          ).map(([value, label]) => (
+            <label key={value} className="flex items-center gap-2">
+              <input type="radio" name="mode" checked={mode === value} onChange={() => setMode(value)} disabled={value === 'PLAN' && !current} />
+              {label}
+              {value === 'PLAN' && !current && <span className="text-xs text-slate-400">(already)</span>}
+            </label>
+          ))}
+        </div>
+        {mode === 'NUMBER' && (
+          <FormField label={`Maximum ${info.unit}`} hint="0 = not included">
+            <Input type="number" min={0} value={max} onChange={(e) => setMax(Math.max(0, Math.floor(Number(e.target.value) || 0)))} />
+          </FormField>
+        )}
+        {below && (
+          <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-900">
+            This is below current use. Existing records stay; the company cannot add new ones until use drops below the limit.
+          </p>
+        )}
+        <FormField label="Reason" required hint="Saved in the company's audit log">
+          <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Agreed extra projects until renewal" />
+        </FormField>
+      </div>
+    </Dialog>
+  );
+}
+
+interface LimitHistoryRow {
+  id: string;
+  action: string;
+  actorEmail: string | null;
+  metadata: { limit?: LimitKey; from?: number | null; to?: number | null; reason?: string };
+  createdAt: string;
+}
+
+function LimitHistory({ companyId }: { companyId: string }) {
+  const q = useQuery({ queryKey: ['limit-history', companyId], queryFn: () => api.get<{ data: LimitHistoryRow[] }>(`/companies/${companyId}/limits/history`) });
+  const v = (n: number | null | undefined) => (n === null || n === undefined ? 'unlimited' : n === 0 ? 'not included' : n.toLocaleString('en-IN'));
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Limit changes</CardTitle>
+      </CardHeader>
+      {!q.data?.data.length ? (
+        <p className="px-5 py-6 text-sm text-slate-500">No custom limits have been set.</p>
+      ) : (
+        <ul className="divide-y divide-slate-100">
+          {q.data.data.map((h) => (
+            <li key={h.id} className="px-5 py-3 text-sm">
+              <p className="font-medium text-slate-800">
+                {h.metadata.limit ? LIMIT_INFO[h.metadata.limit].label : 'Limit'}: {v(h.metadata.from)} → {v(h.metadata.to)}
+                {h.action === 'TENANT_LIMIT_OVERRIDE_CLEARED' && <span className="font-normal text-slate-500"> (back to plan)</span>}
+              </p>
+              <p className="text-xs text-slate-500">
+                {h.metadata.reason} · {h.actorEmail ?? 'system'} · {formatDate(h.createdAt)}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+/** Owner of the company; the Super Admin can hand ownership to another active team member. */
+function CompanyOwner({ company, canTransfer }: { company: CompanyDetailDto; canTransfer: boolean }) {
+  const members = useQuery({
+    queryKey: ['company', company.id, 'members'],
+    queryFn: () => api.get<{ data: CompanyMemberItem[] }>(`/companies/${company.id}/users`),
+    enabled: canTransfer,
+  });
+  const candidates = (members.data?.data ?? []).filter((m) => m.memberKind === 'ADMIN' && m.status === 'ACTIVE');
+  const m = useCrudMutation((v: { userId: string; reason: string }) => api.patch(`/companies/${company.id}/owner`, { userId: v.userId, reason: v.reason || undefined }), {
+    success: 'Owner changed.',
+    invalidate: [['company', company.id]],
+  });
+  return (
+    <OwnerCard
+      owner={company.owner}
+      candidates={candidates}
+      canTransfer={canTransfer}
+      pending={m.isPending}
+      note="Full control of the workspace. Changes are audited."
+      onTransfer={(userId, reason, done) => m.mutate({ userId, reason }, { onSuccess: done })}
+    />
+  );
+}
+
+function EditCompanyDialog({ company, onClose }: { company: CompanyDetailDto; onClose: () => void }) {
+  const form = useForm<UIn, unknown, UOut>({ resolver: zodResolver(updateCompanySchema), values: companyFormValues(company) });
+  const m = useCrudMutation((v: UOut) => api.patch(`/companies/${company.id}`, v), {
+    success: 'Company updated.',
+    invalidate: [['company', company.id], ['companies']],
+    onSuccess: onClose,
+  });
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Edit ${company.name}`}
+      size="lg"
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={form.handleSubmit((v) => m.mutate(v))} disabled={m.isPending}>
+            {m.isPending && <Loader2 className="animate-spin" />} Save
+          </Button>
+        </>
+      }
+    >
+      <CompanyProfileFields form={form} />
+    </Dialog>
+  );
+}

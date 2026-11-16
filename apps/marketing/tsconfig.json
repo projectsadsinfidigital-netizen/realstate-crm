@@ -1,0 +1,20 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "customConditions": ["source"],
+    "jsx": "react-jsx",
+    "types": ["vite/client"],
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "paths": {
+      "@/*": ["./src/*"],
+      "@rems/ui/*": ["../../packages/ui/src/*"],
+      "@rems/utils/*": ["../../packages/utils/src/*"]
+    }
+  },
+  "include": ["src", "vite.config.ts", "../../packages/ui/src/vite-env.d.ts"]
+}

@@ -1,0 +1,5 @@
+@import 'tailwindcss';
+@import '../../../packages/ui/src/styles.css';
+
+/* Tailwind scans this app automatically; the shared package must be listed explicitly. */
+@source '../../../packages/ui/src';

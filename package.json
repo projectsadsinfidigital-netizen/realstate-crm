@@ -1,19 +1,46 @@
 {
-  "name": "estatepro",
-  "private": true,
-  "version": "1.0.0",
-  "description": "EstatePro – Real Estate Management & Broker Commission Management System (frontend prototype)",
-  "workspaces": [
-    "shared",
-    "client"
-  ],
-  "scripts": {
-    "dev": "npm run dev -w client",
-    "build": "npm run build -w client",
-    "preview": "npm run preview -w client",
-    "typecheck": "npm run typecheck -w client"
-  },
-  "engines": {
-    "node": ">=20.19"
-  }
+    "name":  "real-estate-management-saas",
+    "private":  true,
+    "version":  "0.1.0",
+    "description":  "Multi-tenant Real Estate Management SaaS (modular monolith: React + Express + Prisma + Supabase)",
+    "type":  "module",
+    "workspaces":  [
+                       "packages/*",
+                       "apps/api",
+                       "apps/marketing",
+                       "apps/super-admin",
+                       "apps/tenant",
+                       "shared",
+                       "client"
+                   ],
+    "scripts":  {
+                    "dev:api":  "npm run dev -w @rems/api",
+                    "dev:web":  "npm run dev -w @rems/tenant",
+                    "build":  "npm run build -w @rems/shared-types \u0026\u0026 npm run build -w @rems/api \u0026\u0026 npm run build -w @rems/marketing \u0026\u0026 npm run build -w @rems/super-admin \u0026\u0026 npm run build -w @rems/tenant",
+                    "build:legacy":  "npm run build -w client",
+                    "typecheck":  "npm run typecheck -w @rems/shared-types \u0026\u0026 npm run typecheck -w @rems/utils \u0026\u0026 npm run typecheck -w @rems/ui \u0026\u0026 npm run typecheck -w @rems/api \u0026\u0026 npm run typecheck -w @rems/marketing \u0026\u0026 npm run typecheck -w @rems/super-admin \u0026\u0026 npm run typecheck -w @rems/tenant",
+                    "lint":  "eslint apps packages prisma",
+                    "test":  "npm run test -w @rems/api",
+                    "db:generate":  "prisma generate",
+                    "db:migrate":  "prisma migrate deploy",
+                    "db:migrate:status":  "prisma migrate status",
+                    "db:seed":  "tsx --conditions=source prisma/seed.ts",
+                    "postinstall":  "prisma generate",
+                    "dev:tenant":  "npm run dev -w @rems/tenant",
+                    "dev:admin":  "npm run dev -w @rems/super-admin",
+                    "dev:marketing":  "npm run dev -w @rems/marketing"
+                },
+    "devDependencies":  {
+                            "@eslint/js":  "^9.39.0",
+                            "eslint":  "^9.39.0",
+                            "eslint-plugin-react-hooks":  "^7.0.0",
+                            "globals":  "^16.5.0",
+                            "prisma":  "7.10.1",
+                            "tsx":  "^4.23.15",
+                            "typescript":  "~6.0.3",
+                            "typescript-eslint":  "^8.72.2"
+                        },
+    "engines":  {
+                    "node":  "\u003e=22.12"
+                }
 }

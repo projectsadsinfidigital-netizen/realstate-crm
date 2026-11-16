@@ -8,5 +8,13 @@ uploads/
 .pgdata/
 *.log
 .DS_Store
+*.tsbuildinfo
+
+# Prisma generated client (re-created by `npm install` / `npm run db:generate`)
+apps/api/src/generated/
+
+# Playwright
+test-results/
+playwright-report/
 
 .vercel
