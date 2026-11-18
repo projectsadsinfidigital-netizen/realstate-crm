@@ -115,7 +115,7 @@ export function ReminderSettingsDialog({ open, onClose }: { open: boolean; onClo
               {num('maxOverdueReminders', 0, 50)}
             </FormField>
           </div>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-600">
             Example: an installment due on the 10th gets a reminder on the {v.daysBefore > 0 ? `${10 - v.daysBefore}th, ` : ''}10th and 11th, then every {v.overdueEveryDays} days until it is paid
             {v.maxOverdueReminders > 0 ? ` (at most ${v.maxOverdueReminders} overdue reminders)` : ''}.
           </p>
@@ -161,7 +161,7 @@ export function ReminderLog({ customerId, compact }: { customerId?: string; comp
               </span>
               <Badge tone={STATUS[r.status]?.tone ?? 'neutral'}>{STATUS[r.status]?.label ?? r.status}</Badge>
             </div>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600">
               {r.bookingNumber} #{r.installmentNumber} · {formatINR(r.amountDue)} due {formatDate(r.dueDate)} · {formatDateTime(r.createdAt)}
             </p>
             {r.status === 'FAILED' && r.error && <p className="text-xs text-red-700">{r.error}</p>}
@@ -191,20 +191,20 @@ export function ReminderLog({ customerId, compact }: { customerId?: string; comp
               <Td className="font-medium text-slate-900">{r.customerName}</Td>
               <Td>
                 {r.bookingNumber} #{r.installmentNumber}
-                <span className="block text-xs text-slate-500">due {formatDate(r.dueDate)}</span>
+                <span className="block text-xs text-slate-600">due {formatDate(r.dueDate)}</span>
               </Td>
               <Td className="text-right">{formatINR(r.amountDue)}</Td>
               <Td>
                 {KIND[r.kind]}
-                {r.trigger === 'AUTO' && <span className="block text-xs text-slate-500">automatic</span>}
+                {r.trigger === 'AUTO' && <span className="block text-xs text-slate-600">automatic</span>}
               </Td>
               <Td>
                 {r.channel === 'EMAIL' ? 'Email' : 'Portal'}
-                {r.recipient && r.channel === 'EMAIL' && <span className="block text-xs text-slate-500">{r.recipient}</span>}
+                {r.recipient && r.channel === 'EMAIL' && <span className="block text-xs text-slate-600">{r.recipient}</span>}
               </Td>
               <Td>
                 <Badge tone={STATUS[r.status]?.tone ?? 'neutral'}>{STATUS[r.status]?.label ?? r.status}</Badge>
-                {(r.status === 'FAILED' || r.status === 'SKIPPED') && r.error && <span className="block text-xs text-slate-500">{r.error}</span>}
+                {(r.status === 'FAILED' || r.status === 'SKIPPED') && r.error && <span className="block text-xs text-slate-600">{r.error}</span>}
               </Td>
             </tr>
           ))}

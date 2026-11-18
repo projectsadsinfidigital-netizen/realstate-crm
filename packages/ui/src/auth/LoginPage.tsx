@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -9,7 +9,8 @@ import { Input, Label } from '@rems/ui/components/ui/primitives';
 import { BrandMark } from '@rems/ui/components/layout/BrandMark';
 import { supabaseConfigured } from '@rems/ui/lib/supabase';
 import { canPickDevTenant, currentWorkspace, marketingUrl, setDevTenantSlug } from '@rems/ui/lib/tenant';
-import { useAuth } from './AuthProvider';
+import { SignInError, useAuth } from './AuthProvider';
+import { Captcha, captchaSiteKey } from './Captcha';
 
 const schema = z.object({
   email: z.email('Enter a valid email address.'),
@@ -52,9 +53,48 @@ function DevWorkspacePicker() {
   );
 }
 
+// After a few wrong passwords in a row this browser waits before trying again (30 s, doubling, max 5 min).
+// This only slows down guessing in the app; the hard limits are enforced by Supabase Auth per IP (and CAPTCHA when on).
+const GUARD_KEY = 'rems-login-guard';
+const FREE_ATTEMPTS = 5;
+interface Guard {
+  fails: number;
+  until: number;
+}
+function readGuard(): Guard {
+  try {
+    const g = JSON.parse(localStorage.getItem(GUARD_KEY) ?? 'null') as Guard | null;
+    return g && typeof g.fails === 'number' ? g : { fails: 0, until: 0 };
+  } catch {
+    return { fails: 0, until: 0 };
+  }
+}
+function writeGuard(g: Guard | null) {
+  try {
+    if (g) localStorage.setItem(GUARD_KEY, JSON.stringify(g));
+    else localStorage.removeItem(GUARD_KEY);
+  } catch {
+    /* storage unavailable – the in-memory state still applies */
+  }
+}
+
+function useCountdown(until: number) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (until <= Date.now()) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [until]);
+  return Math.max(0, Math.ceil((until - now) / 1000));
+}
+
 export function LoginPage() {
   const { session, signIn } = useAuth();
   const [error, setError] = useState<string | null>(null);
+  const [guard, setGuard] = useState<Guard>(readGuard);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
+  const wait = useCountdown(guard.until);
   const ws = currentWorkspace();
   const platform = ws.kind === 'PLATFORM';
   const form = useForm<Form>({ resolver: zodResolver(schema), defaultValues: { email: '', password: '' } });
@@ -62,11 +102,37 @@ export function LoginPage() {
   if (session) return <Navigate to="/" replace />;
 
   const onSubmit = form.handleSubmit(async (values) => {
+    if (wait > 0) return;
+    if (captchaSiteKey && !captchaToken) {
+      setError('Please complete the security check.');
+      return;
+    }
     setError(null);
     try {
-      await signIn(values.email, values.password);
+      await signIn(values.email, values.password, captchaToken ?? undefined);
+      writeGuard(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Sign-in failed.');
+      const kind = e instanceof SignInError ? e.kind : 'FAILED';
+      if (kind === 'RATE_LIMITED') {
+        setError('Too many sign-in attempts from your network. Please wait a few minutes and try again.');
+      } else if (kind === 'CAPTCHA') {
+        setError('The security check failed. Please try again.');
+      } else {
+        const fails = guard.fails + 1;
+        const over = fails - FREE_ATTEMPTS;
+        const next = { fails, until: over >= 0 ? Date.now() + Math.min(300, 30 * 2 ** over) * 1000 : 0 };
+        writeGuard(next);
+        setGuard(next);
+        // Same message for unknown email and wrong password – never reveal which accounts exist.
+        setError(
+          over >= 0
+            ? 'Incorrect email or password. Too many attempts – please wait before trying again.'
+            : `Incorrect email or password.${fails >= FREE_ATTEMPTS - 2 ? ` ${FREE_ATTEMPTS - fails} attempt${FREE_ATTEMPTS - fails === 1 ? '' : 's'} left before a short wait.` : ''}`,
+        );
+      }
+    } finally {
+      // CAPTCHA tokens are single-use.
+      if (captchaSiteKey) setCaptchaReset((n) => n + 1);
     }
   });
 
@@ -78,7 +144,7 @@ export function LoginPage() {
       <section className="brand-gradient relative hidden flex-col justify-between overflow-hidden p-12 text-white lg:flex">
         <div className="flex items-center gap-3">
           <BrandMark icon={platform ? ShieldCheck : Building2} />
-          <span className="text-[15px] font-semibold tracking-tight">Real Estate Management</span>
+          <span className="text-[0.95rem] font-semibold tracking-tight">Real Estate Management</span>
         </div>
         <div className="max-w-md">
           <h2 className="text-4xl font-semibold leading-[1.15] tracking-tight">
@@ -86,7 +152,7 @@ export function LoginPage() {
           </h2>
           <ul className="mt-8 space-y-3.5">
             {(platform ? PLATFORM_POINTS : COMPANY_POINTS).map((p) => (
-              <li key={p} className="flex items-start gap-3 text-[15px] text-slate-100">
+              <li key={p} className="flex items-start gap-3 text-[0.95rem] text-slate-100">
                 <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-blue-400" />
                 {p}
               </li>
@@ -103,7 +169,7 @@ export function LoginPage() {
             <BrandMark icon={platform ? ShieldCheck : Building2} size="lg" />
           </div>
           <h1 className="text-2xl font-semibold tracking-tight">{platform ? 'Platform sign in' : 'Welcome back'}</h1>
-          <p className="mt-1.5 text-[15px] text-muted-foreground">
+          <p className="mt-1.5 text-[0.95rem] text-muted-foreground">
             {platform
               ? 'For platform administrators only.'
               : workspaceName
@@ -135,10 +201,15 @@ export function LoginPage() {
                     <p className="text-xs font-medium text-destructive">{form.formState.errors.password.message}</p>
                   )}
                 </div>
-                {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-                <Button type="submit" size="lg" className="w-full" disabled={form.formState.isSubmitting}>
+                <Captcha onToken={setCaptchaToken} resetKey={captchaReset} />
+                {error && (
+                  <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+                    {error}
+                  </p>
+                )}
+                <Button type="submit" size="lg" className="w-full" disabled={form.formState.isSubmitting || wait > 0}>
                   {form.formState.isSubmitting && <Loader2 className="animate-spin" />}
-                  Sign in
+                  {wait > 0 ? `Try again in ${wait >= 60 ? `${Math.floor(wait / 60)}:${String(wait % 60).padStart(2, '0')}` : `${wait}s`}` : 'Sign in'}
                 </Button>
               </form>
             )}

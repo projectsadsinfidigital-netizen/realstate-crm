@@ -70,9 +70,9 @@ export function PageHeader({ title, description, actions, eyebrow }: { title: st
           </span>
         )}
         <div className="min-w-0">
-          {eyebrow && <p className="mb-0.5 text-xs font-medium text-slate-500">{eyebrow}</p>}
-          <h1 className="text-[22px] font-semibold leading-tight tracking-tight text-slate-900">{title}</h1>
-          {description && <p className="mt-1 max-w-3xl text-sm text-slate-500">{description}</p>}
+          {eyebrow && <p className="mb-0.5 text-xs font-medium text-slate-600">{eyebrow}</p>}
+          <h1 className="text-[1.45rem] font-semibold leading-tight tracking-tight text-slate-900">{title}</h1>
+          {description && <p className="mt-1 max-w-3xl text-sm text-slate-600">{description}</p>}
         </div>
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -84,7 +84,7 @@ export function PageHeader({ title, description, actions, eyebrow }: { title: st
 export function EmptyState({ title, description, action, icon: Icon = Inbox }: { title: string; description?: string; action?: ReactNode; icon?: LucideIcon }) {
   return (
     <div className="flex flex-col items-center justify-center gap-3 px-6 py-14 text-center">
-      <div className="flex size-12 items-center justify-center rounded-lg bg-slate-100 text-slate-500">
+      <div className="flex size-12 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
         <Icon className="size-5" />
       </div>
       <div className="space-y-1">

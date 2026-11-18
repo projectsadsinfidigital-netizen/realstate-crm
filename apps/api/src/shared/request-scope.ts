@@ -22,10 +22,6 @@ export function runWithScope<T>(scope: RequestScope, fn: () => T): T {
   return storage.run(scope, fn);
 }
 
-export function currentScope(): RequestScope | undefined {
-  return storage.getStore();
-}
-
 /** Broker profile id when the current request is restricted to a broker's projects. */
 export function currentBrokerId(): string | null {
   return storage.getStore()?.brokerId ?? null;

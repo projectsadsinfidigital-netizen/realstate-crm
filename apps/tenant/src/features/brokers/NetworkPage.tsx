@@ -39,22 +39,22 @@ function NodeCard({ n, selected, match, onSelect, onToggle, expanded }: { n: Net
       >
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="truncate text-[13px] font-semibold">{n.fullName}</p>
-            <p className="text-[11px] text-muted-foreground">{n.brokerCode}</p>
+            <p className="truncate text-[0.82rem] font-semibold">{n.fullName}</p>
+            <p className="text-[0.7rem] text-muted-foreground">{n.brokerCode}</p>
           </div>
           <LevelBadge code={n.levelCode} />
         </div>
-        <div className="mt-2.5 grid grid-cols-2 gap-1 text-[11px] text-muted-foreground">
+        <div className="mt-2.5 grid grid-cols-2 gap-1 text-[0.7rem] text-muted-foreground">
           <span>
             Personal
-            <b className="block text-[12px] text-foreground tabular-nums">{compactINR(n.personalCollected)}</b>
+            <b className="block text-xs text-foreground tabular-nums">{compactINR(n.personalCollected)}</b>
           </span>
           <span>
             Team
-            <b className="block text-[12px] text-foreground tabular-nums">{compactINR(n.teamCollected)}</b>
+            <b className="block text-xs text-foreground tabular-nums">{compactINR(n.teamCollected)}</b>
           </span>
         </div>
-        <p className="mt-2 flex items-center gap-1 text-[11px] text-muted-foreground">
+        <p className="mt-2 flex items-center gap-1 text-[0.7rem] text-muted-foreground">
           <Users className="size-3" aria-hidden /> {n.teamSize} downline
           {n.status !== 'ACTIVE' && <span className="ml-auto font-medium text-red-700">Inactive</span>}
         </p>
@@ -248,8 +248,8 @@ export function NetworkPage() {
                       <div className="flex w-[220px] items-center gap-3 rounded-xl bg-slate-900 p-3 text-white shadow-sm">
                         <Building2 className="size-5 text-emerald-400" aria-hidden />
                         <div>
-                          <p className="text-[13px] font-semibold">{me?.company?.name}</p>
-                          <p className="text-[11px] text-slate-300">{flat.length} brokers</p>
+                          <p className="text-[0.82rem] font-semibold">{me?.company?.name}</p>
+                          <p className="text-[0.7rem] text-slate-300">{flat.length} brokers</p>
                         </div>
                       </div>
                       {renderChart(roots)}

@@ -33,7 +33,14 @@ const corsOptions: CorsOptions = {
   maxAge: 600,
 };
 
-export function createApp() {
+export interface AppOptions {
+  /** Per-IP request limit. On everywhere except the test suite (which turns it on to test it). */
+  rateLimit?: boolean;
+  rateLimitPerMinute?: number;
+}
+
+export function createApp(opts: AppOptions = {}) {
+  const limited = opts.rateLimit ?? env.NODE_ENV !== 'test';
   const app = express();
   app.set('trust proxy', env.TRUST_PROXY);
   app.disable('x-powered-by');
@@ -49,10 +56,10 @@ export function createApp() {
   app.use(
     rateLimit({
       windowMs: 60_000,
-      limit: env.RATE_LIMIT_PER_MINUTE,
+      limit: opts.rateLimitPerMinute ?? env.RATE_LIMIT_PER_MINUTE,
       standardHeaders: 'draft-8',
       legacyHeaders: false,
-      skip: () => env.NODE_ENV === 'test',
+      skip: () => !limited,
       handler: (req, res) =>
         res.status(429).json({
           error: { code: 'RATE_LIMITED', message: 'Too many requests. Please slow down.', requestId: req.requestId },

@@ -10,7 +10,7 @@ export function CardHeader({ className, ...props }: HTMLAttributes<HTMLDivElemen
 }
 
 export function CardTitle({ className, ...props }: HTMLAttributes<HTMLHeadingElement>) {
-  return <h3 className={cn('text-sm font-semibold text-foreground', className)} {...props} />;
+  return <h3 className={cn('text-[0.95rem] font-semibold text-foreground', className)} {...props} />;
 }
 
 export function CardDescription({ className, ...props }: HTMLAttributes<HTMLParagraphElement>) {
@@ -73,9 +73,9 @@ export function Table({ className, ...props }: HTMLAttributes<HTMLTableElement>)
 }
 
 export function Th({ className, ...props }: HTMLAttributes<HTMLTableCellElement>) {
-  return <th className={cn('border-b border-border bg-slate-50 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500', className)} {...props} />;
+  return <th className={cn('border-b border-border bg-slate-50 px-4 py-2.5 text-[0.7rem] font-semibold uppercase tracking-wider text-slate-600', className)} {...props} />;
 }
 
 export function Td({ className, ...props }: HTMLAttributes<HTMLTableCellElement>) {
-  return <td className={cn('border-b border-slate-100 px-4 py-3 align-middle text-slate-700', className)} {...props} />;
+  return <td className={cn('border-b border-slate-100 px-4 py-3 align-middle text-slate-800', className)} {...props} />;
 }

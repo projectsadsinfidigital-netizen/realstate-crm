@@ -5,6 +5,3 @@ export function formatDateTime(iso: string) {
 export function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString('en-IN', { dateStyle: 'medium' });
 }
-
-/** Today as YYYY-MM-DD (local date as used in forms). */
-export const todayIso = () => new Date().toISOString().slice(0, 10);

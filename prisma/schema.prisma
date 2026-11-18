@@ -35,6 +35,8 @@ enum CompanyStatus {
   ACTIVE
   SUSPENDED
   DEACTIVATED
+  /// "Deleted" by the Super Admin: hidden from lists, all data kept, can be restored.
+  ARCHIVED
 }
 
 enum DomainType {
@@ -296,9 +298,12 @@ model Company {
   /// triggers live in the roles_and_broker_projects migration; change it only through the
   /// ownership-transfer endpoints.
   ownerUserId String?     @unique @map("owner_user_id") @db.Uuid
+  archivedAt    DateTime? @map("archived_at") @db.Timestamptz(6)
+  archiveReason String?   @map("archive_reason")
   createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  closureRequests CompanyClosureRequest[]
   domains        Domain[]
   users          User[]
   roles          Role[]
@@ -384,6 +389,7 @@ model User {
   customer      Customer?
   brokerProfile BrokerProfile?
   limitOverrides TenantLimitOverride[] @relation("LimitOverrideSetBy")
+  closureRequests CompanyClosureRequest[]
 
   // Platform users (company_id IS NULL) get partial unique indexes in the RLS migration.
   @@unique([companyId, authUserId])
@@ -704,6 +710,28 @@ model AuditLog {
   @@index([companyId, createdAt(sort: Desc)])
   @@index([entityType, entityId])
   @@map("audit_logs")
+}
+
+/// An owner's request to close their company. The Super Admin approves (company → DEACTIVATED)
+/// or rejects it. Kept as history; partial unique index allows one PENDING per company.
+model CompanyClosureRequest {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId      String    @map("company_id") @db.Uuid
+  requestedById  String    @map("requested_by_id") @db.Uuid
+  reason         String
+  /// PENDING | APPROVED | REJECTED | CANCELLED
+  status         String    @default("PENDING")
+  decidedByEmail String?   @map("decided_by_email")
+  decisionNote   String?   @map("decision_note")
+  decidedAt      DateTime? @map("decided_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company     Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  requestedBy User    @relation(fields: [requestedById, companyId], references: [id, companyId], onDelete: Restrict)
+
+  @@index([companyId, createdAt(sort: Desc)])
+  @@index([status, createdAt(sort: Desc)])
+  @@map("company_closure_requests")
 }
 
 model Notification {

@@ -30,7 +30,7 @@ function whenText(i: EmiItem, today: string) {
   const days = Math.round((Date.parse(`${i.dueDate}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
   if (days === 0) return { text: 'Due today', tone: 'text-amber-700' };
   if (days === 1) return { text: 'Tomorrow', tone: 'text-slate-600' };
-  return { text: `In ${days} days`, tone: 'text-slate-500' };
+  return { text: `In ${days} days`, tone: 'text-slate-600' };
 }
 
 const ago = (iso: string) => {
@@ -52,9 +52,9 @@ function Metric({ icon: Icon, tone, label, value, sub, active, onClick }: { icon
         <Icon className="size-[18px]" />
       </span>
       <span className="min-w-0">
-        <span className="block text-[13px] font-medium text-slate-500">{label}</span>
+        <span className="block text-[0.82rem] font-medium text-slate-600">{label}</span>
         <span className="tabular mt-0.5 block truncate text-xl font-semibold tracking-tight text-slate-900">{value}</span>
-        <span className="block truncate text-xs text-slate-500">{sub}</span>
+        <span className="block truncate text-xs text-slate-600">{sub}</span>
       </span>
     </button>
   );
@@ -113,7 +113,7 @@ export function EmiTab({ d }: { d: EmiDashboardDto }) {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Metric
           icon={AlertTriangle}
-          tone={d.overdue.count ? 'bg-red-50 text-red-600' : 'bg-slate-100 text-slate-500'}
+          tone={d.overdue.count ? 'bg-red-50 text-red-600' : 'bg-slate-100 text-slate-600'}
           label="Overdue EMIs"
           value={compactINR(d.overdue.amount)}
           sub={d.overdue.count ? `${d.overdue.count} EMIs · ${d.overdue.customers} customers` : 'Nothing overdue'}
@@ -144,11 +144,11 @@ export function EmiTab({ d }: { d: EmiDashboardDto }) {
               <CircleCheck className="size-[18px]" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[13px] font-medium text-slate-500">This month's EMIs</span>
+              <span className="block text-[0.82rem] font-medium text-slate-600">This month's EMIs</span>
               <span className="tabular mt-0.5 block text-xl font-semibold tracking-tight text-slate-900">
                 {monthPct === null ? '—' : `${monthPct}% collected`}
               </span>
-              <span className="block truncate text-xs text-slate-500">
+              <span className="block truncate text-xs text-slate-600">
                 {compactINR(d.thisMonth.paid)} of {compactINR(d.thisMonth.due)} · {d.thisMonth.paidCount}/{d.thisMonth.count} paid
               </span>
             </span>
@@ -186,12 +186,12 @@ export function EmiTab({ d }: { d: EmiDashboardDto }) {
                   !x.count && 'cursor-default opacity-60 hover:bg-transparent',
                 )}
               >
-                <span className="text-[11px] font-medium uppercase text-slate-400">{dt.toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' })}</span>
+                <span className="text-[0.7rem] font-medium uppercase text-slate-400">{dt.toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' })}</span>
                 <span className={cn('text-sm font-semibold', x.date === today ? 'text-primary' : 'text-slate-800')}>{dt.getUTCDate()}</span>
                 <span className="flex h-10 w-full items-end justify-center">
                   <span className="w-3 rounded-sm bg-blue-500" style={{ height: amount ? `${Math.max(12, (amount / maxDay) * 100)}%` : '0%' }} />
                 </span>
-                <span className="tabular text-[11px] text-slate-500">{amount ? compactINR(amount).replace('₹', '') : '—'}</span>
+                <span className="tabular text-[0.7rem] text-slate-600">{amount ? compactINR(amount).replace('₹', '') : '—'}</span>
               </button>
             );
           })}
@@ -211,7 +211,7 @@ export function EmiTab({ d }: { d: EmiDashboardDto }) {
           ).map(([f, label]) => (
             <Button key={f} size="sm" variant={isFilter(f) ? 'default' : 'outline'} onClick={() => setFilter(f)}>
               {label}
-              <span className={cn('rounded px-1.5 text-[11px]', isFilter(f) ? 'bg-white/20' : 'bg-slate-100 text-slate-600')}>{counts[f]}</span>
+              <span className={cn('rounded px-1.5 text-[0.7rem]', isFilter(f) ? 'bg-white/20' : 'bg-slate-100 text-slate-600')}>{counts[f]}</span>
             </Button>
           ))}
           {typeof filter === 'object' && (
@@ -260,7 +260,7 @@ export function EmiTab({ d }: { d: EmiDashboardDto }) {
                       <Link to={`/bookings/${i.booking.id}`} className="whitespace-nowrap text-primary hover:underline">
                         {i.booking.bookingNumber}
                       </Link>
-                      <p className="whitespace-nowrap text-xs text-slate-500">
+                      <p className="whitespace-nowrap text-xs text-slate-600">
                         EMI #{i.installmentNumber} · {i.booking.propertyCode}
                       </p>
                     </Td>
@@ -270,12 +270,12 @@ export function EmiTab({ d }: { d: EmiDashboardDto }) {
                     </Td>
                     <Td className="whitespace-nowrap text-right">
                       <p className="font-semibold text-slate-900">{formatINR(i.outstanding)}</p>
-                      {Number(i.amountPaid) > 0 && <p className="text-xs text-slate-500">of {formatINR(i.dueAmount, { decimals: false })}</p>}
+                      {Number(i.amountPaid) > 0 && <p className="text-xs text-slate-600">of {formatINR(i.dueAmount, { decimals: false })}</p>}
                     </Td>
                     <Td>
                       <StatusBadge status={i.status} />
                     </Td>
-                    <Td className="whitespace-nowrap text-xs text-slate-500">{i.lastReminderAt ? ago(i.lastReminderAt) : 'Not yet'}</Td>
+                    <Td className="whitespace-nowrap text-xs text-slate-600">{i.lastReminderAt ? ago(i.lastReminderAt) : 'Not yet'}</Td>
                     <Td>
                       <div className="flex justify-end gap-1.5">
                         {canPay && i.booking.status === 'CONFIRMED' && (

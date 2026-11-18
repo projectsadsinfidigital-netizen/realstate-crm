@@ -14,7 +14,6 @@ export default tseslint.config(
       'client/**',
       'shared/**',
       // Old single web app – replaced by apps/marketing, apps/super-admin and apps/tenant (delete once no dev server uses it).
-      'apps/web/**',
     ],
   },
   js.configs.recommended,

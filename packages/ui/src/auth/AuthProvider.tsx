@@ -13,11 +13,21 @@ interface AuthState {
   meLoading: boolean;
   meError: unknown;
   can: (permission: PermissionKey) => boolean;
-  signIn: (email: string, password: string) => Promise<void>;
+  signIn: (email: string, password: string, captchaToken?: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
+
+/** Sign-in failure with a kind the login page can explain in plain words. */
+export class SignInError extends Error {
+  constructor(
+    readonly kind: 'RATE_LIMITED' | 'CAPTCHA' | 'FAILED',
+    message: string,
+  ) {
+    super(message);
+  }
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -42,10 +52,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     staleTime: 60_000,
   });
 
-  const signIn = useCallback(async (email: string, password: string) => {
+  const signIn = useCallback(async (email: string, password: string, captchaToken?: string) => {
     if (!supabase) throw new Error('Supabase is not configured.');
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) throw new Error(error.message);
+    const { error } = await supabase.auth.signInWithPassword({ email, password, options: captchaToken ? { captchaToken } : undefined });
+    if (error) throw new SignInError(error.status === 429 || error.code === 'over_request_rate_limit' ? 'RATE_LIMITED' : error.code === 'captcha_failed' ? 'CAPTCHA' : 'FAILED', error.message);
   }, []);
 
   const signOut = useCallback(async () => {

@@ -44,7 +44,7 @@ Set `TEST_DATABASE_URL` to run against another empty database instead.
 |---|---|
 | Database / Auth / Storage | Supabase Free (projects pause after inactivity; no backups on free) |
 | API | Any Node host with a free tier (e.g. Render, Fly.io, Railway); `npm run build` → `npm start -w @rems/api` |
-| Web | Vercel / Netlify / Cloudflare Pages: build `apps/web`, SPA rewrite to `index.html` |
+| Web apps | Vercel / Netlify / Cloudflare Pages: build `apps/marketing`, `apps/super-admin` and `apps/tenant` (one site each), SPA rewrite to `index.html` |
 
 API environment in hosting: `NODE_ENV=production`, `ALLOW_TENANT_HEADER=false`,
 `PLATFORM_ROOT_DOMAIN=<your domain>`, `TRUST_PROXY=1` (behind one proxy), `CORS_ORIGINS=https://<your domain>`.
@@ -60,7 +60,7 @@ sub-subdomains. Options for a demo without buying a domain:
 The `X-Tenant-Slug` header is a development tool and is refused when `NODE_ENV=production`.
 
 The current Vercel project still deploys the **legacy prototype** (`vercel.json` → `npm run build:legacy`).
-Switch it to `apps/web` when the new app is ready to replace it.
+Switch it to the new apps (`apps/marketing`, `apps/super-admin`, `apps/tenant`) when they are ready to replace it.
 
 ## Upgrade path
 

@@ -3,7 +3,10 @@
  * edit and activate/suspend/deactivate. Every cross-tenant access is written to the audit log.
  */
 import { Router, type Request, type Response } from 'express';
+import { z } from 'zod';
 import {
+  closureDecisionSchema,
+  companyArchiveSchema,
   companyStatusSchema,
   limitOverrideSchema,
   paginationQuerySchema,
@@ -21,6 +24,7 @@ import { parse } from '../../shared/validation.js';
 import { withPlatformAccess } from '../audit-logs/audit.service.js';
 import { changeCompanyStatus, companyDetail, registerCompany, updateCompany } from './companies.service.js';
 import { companyMembers, transferOwnership } from './ownership.js';
+import { archiveCompany, decideClosure, listClosureRequests, restoreCompany } from './closure.js';
 import { changeLimitOverride, limitHistory } from '../subscriptions/limit-overrides.js';
 
 const include = {
@@ -51,9 +55,12 @@ export const companiesRouter = Router();
 
 companiesRouter.get('/', requirePermission('platform:companies:read'), async (req: Request, res: Response) => {
   const q = parse(paginationQuerySchema, req.query);
-  const where: Prisma.CompanyWhereInput = q.search
-    ? { OR: [{ name: { contains: q.search, mode: 'insensitive' } }, { slug: { contains: q.search.toLowerCase() } }] }
-    : {};
+  // Deleted (archived) companies are listed only when asked for: ?archived=true
+  const archived = req.query.archived === 'true';
+  const where: Prisma.CompanyWhereInput = {
+    status: archived ? 'ARCHIVED' : { not: 'ARCHIVED' },
+    ...(q.search ? { OR: [{ name: { contains: q.search, mode: 'insensitive' } }, { slug: { contains: q.search.toLowerCase() } }] } : {}),
+  };
   const result: Paginated<CompanyListItem> = await withPlatformAccess(
     req,
     { companyId: null, action: 'PLATFORM_COMPANIES_LISTED', entityType: 'Company', metadata: { search: q.search ?? null } },
@@ -74,7 +81,25 @@ companiesRouter.get('/', requirePermission('platform:companies:read'), async (re
   res.json(result);
 });
 
-companiesRouter.get('/:id', requirePermission('platform:companies:read'), async (req: Request, res: Response) => {
+/** Owners' requests to close their company. ?status=PENDING|APPROVED|REJECTED|CANCELLED */
+companiesRouter.get('/closure-requests', requirePermission('platform:companies:read'), async (req: Request, res: Response) => {
+  const { status } = parse(z.object({ status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED']).optional() }), req.query);
+  const data = await withPlatformAccess(
+    req,
+    { companyId: null, action: 'PLATFORM_CLOSURE_REQUESTS_LISTED', entityType: 'CompanyClosureRequest', metadata: { status: status ?? null } },
+    (tx) => listClosureRequests(tx, status),
+  );
+  res.json({ data });
+});
+
+companiesRouter.post('/closure-requests/:id/decision', requirePermission('platform:companies:manage'), async (req: Request, res: Response) => {
+  const { id } = parse(uuidParamSchema, req.params);
+  const input = parse(closureDecisionSchema, req.body);
+  await db.platform((tx) => decideClosure(req, tx, id, input));
+  res.json({ ok: true });
+});
+
+companiesRouter.get('/:id',requirePermission('platform:companies:read'), async (req: Request, res: Response) => {
   const { id } = parse(uuidParamSchema, req.params);
   const detail = await withPlatformAccess(
     req,
@@ -157,4 +182,17 @@ companiesRouter.patch('/:id/status', requirePermission('platform:companies:manag
     return companyDetail(tx, id);
   });
   res.json(detail);
+});
+
+/** "Delete" a company: it is archived – hidden, blocked, every record kept – and can be restored. */
+companiesRouter.post('/:id/archive', requirePermission('platform:companies:manage'), async (req: Request, res: Response) => {
+  const { id } = parse(uuidParamSchema, req.params);
+  const { reason } = parse(companyArchiveSchema, req.body);
+  res.json(await db.platform(async (tx) => (await archiveCompany(req, tx, id, reason), companyDetail(tx, id))));
+});
+
+companiesRouter.post('/:id/restore', requirePermission('platform:companies:manage'), async (req: Request, res: Response) => {
+  const { id } = parse(uuidParamSchema, req.params);
+  const { reason } = parse(companyArchiveSchema, req.body);
+  res.json(await db.platform(async (tx) => (await restoreCompany(req, tx, id, reason), companyDetail(tx, id))));
 });

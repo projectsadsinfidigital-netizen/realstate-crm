@@ -19,7 +19,7 @@ export function SiteLayout() {
     <div className="flex min-h-full flex-col bg-background">
       <header className="sticky top-0 z-30 border-b border-border/60 bg-white/80 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5">
-          <Link to="/" className="flex items-center gap-2.5 text-[15px] font-semibold tracking-tight">
+          <Link to="/" className="flex items-center gap-2.5 text-[0.95rem] font-semibold tracking-tight">
             <BrandMark size="sm" /> Real Estate Management
           </Link>
           <nav className="hidden items-center gap-1 sm:flex">

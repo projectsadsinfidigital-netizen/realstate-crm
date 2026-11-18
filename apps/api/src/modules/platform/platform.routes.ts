@@ -50,7 +50,8 @@ platformRouter.get('/dashboard', requirePermission('platform:reports:read'), asy
       }
       return {
         companies: {
-          total: companies.reduce((n, c) => n + c._count, 0),
+          // Deleted (archived) companies are not counted.
+          total: companies.reduce((n, c) => (c.status === 'ARCHIVED' ? n : n + c._count), 0),
           active: count('ACTIVE'),
           suspended: count('SUSPENDED'),
           trial: latest.filter((s) => s.status === 'TRIAL').length,

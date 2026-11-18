@@ -34,7 +34,7 @@ export function ViewToggle({ value, onChange }: { value: InventoryView; onChange
       aria-pressed={value === v}
       className={cn(
         'inline-flex h-7 items-center gap-1.5 rounded px-2.5 text-xs font-medium transition-colors',
-        value === v ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-200' : 'text-slate-500 hover:text-slate-800',
+        value === v ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-200' : 'text-slate-600 hover:text-slate-800',
       )}
     >
       <Icon className="size-3.5" /> {label}
@@ -116,8 +116,8 @@ export function PropertyGrid({ items }: { items: PropertyDto[] }) {
                   {mark(p).length > 5 ? mark(p).slice(0, 5) : mark(p)}
                 </span>
                 <div className="min-w-0">
-                  <p className="truncate text-[15px] font-semibold text-slate-900 group-hover:text-primary">{p.propertyCode}</p>
-                  <p className="truncate text-xs text-slate-500">{where(p)}</p>
+                  <p className="truncate text-[0.95rem] font-semibold text-slate-900 group-hover:text-primary">{p.propertyCode}</p>
+                  <p className="truncate text-xs text-slate-600">{where(p)}</p>
                 </div>
               </div>
               <StatusBadge status={p.status} />
@@ -129,13 +129,13 @@ export function PropertyGrid({ items }: { items: PropertyDto[] }) {
               </p>
               <div className="mt-3 grid grid-cols-2 gap-2 rounded-md bg-slate-50 px-3 py-2 text-xs">
                 <div>
-                  <p className="text-slate-500">Area</p>
+                  <p className="text-slate-600">Area</p>
                   <p className="tabular font-medium text-slate-800">
                     {Number(p.area).toLocaleString('en-IN')} {areaLabel[p.areaUnit]}
                   </p>
                 </div>
                 <div>
-                  <p className="text-slate-500">Rate</p>
+                  <p className="text-slate-600">Rate</p>
                   <p className="tabular font-medium text-slate-800">
                     {formatINR(p.ratePerUnit, { decimals: false })}/{areaLabel[p.rateUnit]}
                   </p>
@@ -143,12 +143,12 @@ export function PropertyGrid({ items }: { items: PropertyDto[] }) {
               </div>
               <div className="mt-3 flex items-end justify-between gap-2">
                 <div>
-                  <p className="text-xs text-slate-500">Total price</p>
+                  <p className="text-xs text-slate-600">Total price</p>
                   <p className="tabular text-lg font-semibold tracking-tight text-slate-900" title={formatINR(p.totalPrice)}>
                     {compactINR(p.totalPrice)}
                   </p>
                 </div>
-                <div className="text-right text-xs text-slate-500">
+                <div className="text-right text-xs text-slate-600">
                   {humanize(p.propertyType)}
                   {p.facing && (
                     <span className="flex items-center justify-end gap-1">

@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
-import { ArrowLeft, Loader2, PauseCircle, PlayCircle, Power } from 'lucide-react';
+import { ArchiveRestore, ArrowLeft, DoorClosed, Loader2, PauseCircle, PlayCircle, Power, Trash2 } from 'lucide-react';
 import {
   humanize,
   LIMIT_INFO,
@@ -108,13 +108,25 @@ export function CompanyAdminDetailPage() {
   const { id = '' } = useParams();
   const { can } = useAuth();
   const [action, setAction] = useState<'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED' | null>(null);
+  const [lifecycle, setLifecycle] = useState<'ARCHIVE' | 'RESTORE' | null>(null);
   const [editing, setEditing] = useState(false);
   const [override, setOverride] = useState<LimitKey | null>(null);
   const q = useQuery({ queryKey: ['company', id], queryFn: () => api.get<CompanyDetailDto>(`/companies/${id}`) });
+  const invalidate = [['company', id], ['companies'], ['platform-dashboard'], ['closure-requests']];
   const status = useCrudMutation((v: { status: string; reason: string }) => api.patch(`/companies/${id}/status`, v), {
     success: 'Company status changed.',
-    invalidate: [['company', id], ['companies'], ['platform-dashboard']],
+    invalidate,
     onSuccess: () => setAction(null),
+  });
+  const archive = useCrudMutation((reason: string) => api.post(`/companies/${id}/archive`, { reason }), {
+    success: 'Company deleted. It can be restored any time.',
+    invalidate,
+    onSuccess: () => setLifecycle(null),
+  });
+  const restore = useCrudMutation((reason: string) => api.post(`/companies/${id}/restore`, { reason }), {
+    success: 'Company restored.',
+    invalidate,
+    onSuccess: () => setLifecycle(null),
   });
 
   if (q.isLoading) return <LoadingSkeleton rows={6} />;
@@ -123,6 +135,7 @@ export function CompanyAdminDetailPage() {
   const manage = can('platform:companies:manage');
   const canOverride = can('platform:subscriptions:manage');
   const u = c.usage;
+  const archived = c.status === 'ARCHIVED';
 
   return (
     <>
@@ -133,7 +146,12 @@ export function CompanyAdminDetailPage() {
         title={c.name}
         description={`${c.slug} · registered ${formatDate(c.createdAt)} · viewing is recorded in the company's audit log`}
         actions={
-          manage && (
+          manage &&
+          (archived ? (
+            <Button onClick={() => setLifecycle('RESTORE')}>
+              <ArchiveRestore /> Restore company
+            </Button>
+          ) : (
             <>
               {c.status !== 'ACTIVE' && (
                 <Button variant="outline" onClick={() => setAction('ACTIVE')}>
@@ -150,11 +168,27 @@ export function CompanyAdminDetailPage() {
                   <Power /> Deactivate
                 </Button>
               )}
+              <Button variant="outline" className="text-red-700 hover:bg-red-50 hover:text-red-800" onClick={() => setLifecycle('ARCHIVE')}>
+                <Trash2 /> Delete
+              </Button>
               <Button onClick={() => setEditing(true)}>Edit</Button>
             </>
-          )
+          ))
         }
       />
+      {archived && (
+        <div className="mb-4 flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+          <Trash2 className="mt-0.5 size-4 shrink-0" />
+          <div>
+            <p className="font-semibold">Deleted{c.archivedAt ? ` on ${formatDate(c.archivedAt)}` : ''}</p>
+            <p className="mt-0.5">
+              {c.archiveReason ? `Reason: ${c.archiveReason}. ` : ''}Nobody from this company can sign in. All its records are kept and come back unchanged
+              when you restore it.
+            </p>
+          </div>
+        </div>
+      )}
+      {c.closureRequest && <ClosureRequestBanner company={c} canDecide={manage} />}
       <div className="grid gap-4 lg:grid-cols-3">
         <Card>
           <CardHeader className="flex-row items-center justify-between">
@@ -230,7 +264,100 @@ export function CompanyAdminDetailPage() {
         onConfirm={(reason) => action && status.mutate({ status: action, reason })}
         onClose={() => setAction(null)}
       />
+      <ConfirmDialog
+        open={!!lifecycle}
+        title={lifecycle === 'ARCHIVE' ? `Delete ${c.name}?` : `Restore ${c.name}?`}
+        message={
+          lifecycle === 'ARCHIVE' ? (
+            <div className="space-y-2">
+              <p>The company is removed from the company list and nobody from it can sign in.</p>
+              <p className="text-muted-foreground">
+                Nothing is erased – customers, bookings, payments and invoices are kept, and you can restore the company from <b>Companies → Deleted</b>.
+              </p>
+            </div>
+          ) : (
+            'The company becomes active again and its users can sign in with all their data as it was.'
+          )
+        }
+        confirmLabel={lifecycle === 'ARCHIVE' ? 'Delete company' : 'Restore'}
+        destructive={lifecycle === 'ARCHIVE'}
+        requireReason
+        pending={archive.isPending || restore.isPending}
+        onConfirm={(reason) => (lifecycle === 'ARCHIVE' ? archive.mutate(reason) : restore.mutate(reason))}
+        onClose={() => setLifecycle(null)}
+      />
     </>
+  );
+}
+
+/** Shows the owner's closure request; a pending one can be approved (→ deactivated) or rejected. */
+function ClosureRequestBanner({ company, canDecide }: { company: CompanyDetailDto; canDecide: boolean }) {
+  const r = company.closureRequest!;
+  const [deciding, setDeciding] = useState<'APPROVE' | 'REJECT' | null>(null);
+  const m = useCrudMutation((v: { decision: 'APPROVE' | 'REJECT'; note: string }) => api.post(`/companies/closure-requests/${r.id}/decision`, { decision: v.decision, note: v.note || undefined }), {
+    success: 'Decision saved.',
+    invalidate: [['company', company.id], ['companies'], ['closure-requests'], ['platform-dashboard']],
+    onSuccess: () => setDeciding(null),
+  });
+  if (r.status === 'CANCELLED') return null;
+  const pending = r.status === 'PENDING';
+  return (
+    <div
+      className={
+        pending
+          ? 'mb-4 flex flex-wrap items-start justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950'
+          : 'mb-4 flex flex-wrap items-start justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-800'
+      }
+    >
+      <div className="flex min-w-0 items-start gap-3">
+        <DoorClosed className="mt-0.5 size-4 shrink-0" />
+        <div className="min-w-0">
+          <p className="font-semibold">
+            {pending ? 'The owner has asked to close this company' : `Closure request ${r.status.toLowerCase()}`}
+            <span className="font-normal"> · {formatDate(r.createdAt)}</span>
+          </p>
+          <p className="mt-0.5">
+            “{r.reason}” — {r.requestedBy.fullName} ({r.requestedBy.email})
+          </p>
+          {!pending && (r.decisionNote || r.decidedByEmail) && (
+            <p className="mt-0.5 text-slate-600">
+              {r.decisionNote ? `Note: ${r.decisionNote}` : ''}
+              {r.decidedByEmail ? ` · by ${r.decidedByEmail}` : ''}
+            </p>
+          )}
+        </div>
+      </div>
+      {pending && canDecide && (
+        <div className="flex gap-2">
+          <Button size="sm" variant="outline" onClick={() => setDeciding('REJECT')}>
+            Reject
+          </Button>
+          <Button size="sm" onClick={() => setDeciding('APPROVE')}>
+            Approve &amp; deactivate
+          </Button>
+        </div>
+      )}
+      <ConfirmDialog
+        open={deciding === 'APPROVE'}
+        title={`Close ${company.name}?`}
+        message="The company is deactivated: nobody from it can sign in. All data is kept. You can delete (archive) it afterwards if you want it out of the list."
+        confirmLabel="Approve & deactivate"
+        destructive
+        pending={m.isPending}
+        onConfirm={(note) => m.mutate({ decision: 'APPROVE', note })}
+        onClose={() => setDeciding(null)}
+      />
+      <ConfirmDialog
+        open={deciding === 'REJECT'}
+        title="Reject the closure request?"
+        message="The company stays active. The owner is notified with your note."
+        confirmLabel="Reject request"
+        requireReason
+        pending={m.isPending}
+        onConfirm={(note) => m.mutate({ decision: 'REJECT', note })}
+        onClose={() => setDeciding(null)}
+      />
+    </div>
   );
 }
 
@@ -321,16 +448,16 @@ function LimitHistory({ companyId }: { companyId: string }) {
         <CardTitle>Limit changes</CardTitle>
       </CardHeader>
       {!q.data?.data.length ? (
-        <p className="px-5 py-6 text-sm text-slate-500">No custom limits have been set.</p>
+        <p className="px-5 py-6 text-sm text-slate-600">No custom limits have been set.</p>
       ) : (
         <ul className="divide-y divide-slate-100">
           {q.data.data.map((h) => (
             <li key={h.id} className="px-5 py-3 text-sm">
               <p className="font-medium text-slate-800">
                 {h.metadata.limit ? LIMIT_INFO[h.metadata.limit].label : 'Limit'}: {v(h.metadata.from)} → {v(h.metadata.to)}
-                {h.action === 'TENANT_LIMIT_OVERRIDE_CLEARED' && <span className="font-normal text-slate-500"> (back to plan)</span>}
+                {h.action === 'TENANT_LIMIT_OVERRIDE_CLEARED' && <span className="font-normal text-slate-600"> (back to plan)</span>}
               </p>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-600">
                 {h.metadata.reason} · {h.actorEmail ?? 'system'} · {formatDate(h.createdAt)}
               </p>
             </li>

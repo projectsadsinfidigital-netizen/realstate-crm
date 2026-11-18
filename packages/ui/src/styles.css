@@ -9,7 +9,8 @@
   --color-surface: #ffffff;
   --color-foreground: #0f172a;
   --color-muted: #f1f5f9;
-  --color-muted-foreground: #64748b;
+  /* slate-600: secondary text with ~7:1 contrast on white (slate-500 was ~4.7:1) */
+  --color-muted-foreground: #475569;
   --color-border: #e2e8f0;
   --color-primary: #2563eb;
   --color-primary-hover: #1d4ed8;
@@ -34,6 +35,21 @@ html,
 body,
 #root {
   height: 100%;
+}
+
+/* Larger, easier-to-read text. Tailwind sizes are rem-based, so a 17px root (browser default is 16px)
+   scales everything by ~6%: normal "text-sm" text becomes ~15px instead of 14px. Phones keep 16px. */
+html {
+  font-size: 17px;
+}
+@media (max-width: 640px) {
+  html {
+    font-size: 16px;
+  }
+}
+
+body {
+  line-height: 1.55;
 }
 
 body {

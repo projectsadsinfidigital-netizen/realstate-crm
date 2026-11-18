@@ -52,7 +52,7 @@ export function CustomerAccountCard({ customerId }: { customerId: string }) {
               ] as const
             ).map(([label, value, tone]) => (
               <div key={label} className="px-5 py-3.5">
-                <p className="text-xs font-medium text-slate-500">{label}</p>
+                <p className="text-xs font-medium text-slate-600">{label}</p>
                 <p className={cn('tabular mt-0.5 text-lg font-semibold text-slate-900', tone)}>{formatINR(value, { decimals: false })}</p>
               </div>
             ))}
@@ -61,11 +61,11 @@ export function CustomerAccountCard({ customerId }: { customerId: string }) {
           {next && (
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-slate-50 px-5 py-3 text-sm">
               <p>
-                <span className="text-slate-500">Next installment: </span>
+                <span className="text-slate-600">Next installment: </span>
                 <span className="font-medium text-slate-900">
                   {formatINR(next.outstanding)} due {formatDate(next.dueDate)}
                 </span>
-                <span className="text-slate-500">
+                <span className="text-slate-600">
                   {' '}
                   · {next.booking.bookingNumber} #{next.installmentNumber}
                 </span>{' '}
@@ -76,7 +76,7 @@ export function CustomerAccountCard({ customerId }: { customerId: string }) {
           )}
 
           {s!.transactions.length === 0 ? (
-            <p className="px-5 py-6 text-sm text-slate-500">{s!.bookings.length ? 'No payments recorded yet.' : 'No bookings yet.'}</p>
+            <p className="px-5 py-6 text-sm text-slate-600">{s!.bookings.length ? 'No payments recorded yet.' : 'No bookings yet.'}</p>
           ) : (
             <Table>
               <thead>
@@ -96,7 +96,7 @@ export function CustomerAccountCard({ customerId }: { customerId: string }) {
                     <Td className="whitespace-nowrap">{formatDate(t.paymentDate)}</Td>
                     <Td className="whitespace-nowrap font-medium text-slate-900">
                       {t.transactionNumber}
-                      {t.receiptNumber && <span className="block text-xs font-normal text-slate-500">{t.receiptNumber}</span>}
+                      {t.receiptNumber && <span className="block text-xs font-normal text-slate-600">{t.receiptNumber}</span>}
                     </Td>
                     <Td className="whitespace-nowrap">
                       <Link to={`/bookings/${t.bookingId}`} className="text-primary hover:underline">
@@ -104,7 +104,7 @@ export function CustomerAccountCard({ customerId }: { customerId: string }) {
                       </Link>
                     </Td>
                     <Td>
-                      {humanize(t.type)} <span className="text-xs text-slate-500">· {humanize(t.category)}</span>
+                      {humanize(t.type)} <span className="text-xs text-slate-600">· {humanize(t.category)}</span>
                     </Td>
                     <Td>{t.paymentMethod === 'UPI' ? 'UPI' : humanize(t.paymentMethod)}</Td>
                     <Td>
@@ -130,7 +130,7 @@ export function CustomerRemindersCard({ customerId }: { customerId: string }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <BellRing className="size-4 text-slate-500" /> Payment reminders
+          <BellRing className="size-4 text-slate-600" /> Payment reminders
         </CardTitle>
         <CardDescription>Sent automatically before and after due dates.</CardDescription>
       </CardHeader>

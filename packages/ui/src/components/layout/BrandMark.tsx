@@ -58,10 +58,10 @@ export function Avatar({ name, className, colorful }: { name: string; className?
 export function PersonCell({ name, sub, size = 'md' }: { name: string; sub?: ReactNode; size?: 'sm' | 'md' }) {
   return (
     <span className="flex min-w-0 items-center gap-2.5">
-      <Avatar name={name} colorful className={size === 'sm' ? 'size-7 text-[10px]' : 'size-8 text-[11px]'} />
+      <Avatar name={name} colorful className={size === 'sm' ? 'size-7 text-[0.65rem]' : 'size-8 text-[0.7rem]'} />
       <span className="min-w-0">
         <span className="block truncate font-medium text-slate-900">{name}</span>
-        {sub && <span className="block truncate text-xs text-slate-500">{sub}</span>}
+        {sub && <span className="block truncate text-xs text-slate-600">{sub}</span>}
       </span>
     </span>
   );

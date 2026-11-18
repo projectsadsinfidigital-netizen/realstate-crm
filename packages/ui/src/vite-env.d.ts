@@ -9,6 +9,8 @@ interface ImportMetaEnv {
   readonly VITE_TENANT_PORT?: string;
   /** Super Admin panel URL, e.g. https://admin.yourdomain.com (dev default http://admin.localhost:5175). */
   readonly VITE_SUPER_ADMIN_URL?: string;
+  /** Cloudflare Turnstile site key (public). When set, sign-in shows a CAPTCHA; enable CAPTCHA in Supabase Auth too. */
+  readonly VITE_TURNSTILE_SITE_KEY?: string;
 }
 
 interface ImportMeta {

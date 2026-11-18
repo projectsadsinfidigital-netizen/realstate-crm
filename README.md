@@ -38,7 +38,7 @@ Open `http://sunrise.localhost:5174` (Company A), `http://greenfield.localhost:5
 | `npm test` | API test suite (starts its own throwaway Postgres – no Supabase needed) |
 | `npm run typecheck` | TypeScript, all packages |
 | `npm run lint` | ESLint |
-| `npm run build` | shared-types → API (`apps/api/dist`) → web (`apps/web/dist`) |
+| `npm run build` | shared-types → API (`apps/api/dist`) → marketing, super-admin, tenant (`apps/*/dist`) |
 | `npm run db:migrate` / `db:seed` / `db:generate` | database |
 | `npm run build:legacy` | the old prototype in `client/` (current Vercel deployment) |
 

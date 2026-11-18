@@ -55,13 +55,13 @@ function Sidebar({ sections, brandIcon, onNavigate }: { sections: NavSection[]; 
         <BrandMark icon={brandIcon} size="sm" />
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-white">{me.company?.name ?? 'Platform Admin'}</p>
-          <p className="truncate text-[11px] text-slate-400">{me.company ? 'Real Estate Management' : 'Super Admin panel'}</p>
+          <p className="truncate text-xs text-slate-400">{me.company ? 'Real Estate Management' : 'Super Admin panel'}</p>
         </div>
       </div>
       <nav className="scroll-dark flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Main">
         {sections.map((section, i) => (
           <div key={section.title ?? i}>
-            {section.title && <p className="px-2.5 pb-1.5 text-[11px] font-medium uppercase tracking-wider text-slate-500">{section.title}</p>}
+            {section.title && <p className="px-2.5 pb-1.5 text-[0.7rem] font-semibold uppercase tracking-wider text-slate-400">{section.title}</p>}
             <div className="space-y-px">
               {section.items.map((item) => (
                 <NavLink
@@ -71,14 +71,14 @@ function Sidebar({ sections, brandIcon, onNavigate }: { sections: NavSection[]; 
                   onClick={onNavigate}
                   className={({ isActive }) =>
                     cn(
-                      'group flex items-center gap-2.5 rounded-md px-2.5 py-[7px] text-[13.5px] font-medium text-slate-400 transition-colors hover:bg-white/[0.05] hover:text-slate-100',
+                      'group flex items-center gap-2.5 rounded-md px-2.5 py-[7px] text-sm font-medium text-slate-300 transition-colors hover:bg-white/[0.07] hover:text-white',
                       isActive && 'bg-white/[0.08] text-white hover:bg-white/[0.08]',
                     )
                   }
                 >
                   {({ isActive }) => (
                     <>
-                      <item.icon className={cn('size-4 shrink-0', isActive ? 'text-blue-400' : 'text-slate-500 group-hover:text-slate-300')} />
+                      <item.icon className={cn('size-4 shrink-0', isActive ? 'text-blue-400' : 'text-slate-400 group-hover:text-slate-200')} />
                       <span className="truncate">{item.label}</span>
                     </>
                   )}
@@ -92,8 +92,8 @@ function Sidebar({ sections, brandIcon, onNavigate }: { sections: NavSection[]; 
         <div className="flex items-center gap-3">
           <Avatar name={me.user.fullName} className="size-8 bg-slate-700 text-slate-100" />
           <div className="min-w-0">
-            <p className="truncate text-[13px] font-medium text-slate-100">{me.user.fullName}</p>
-            <p className="truncate text-[11px] text-slate-400">{roleLabel(me)}</p>
+            <p className="truncate text-sm font-medium text-white">{me.user.fullName}</p>
+            <p className="truncate text-xs text-slate-300">{roleLabel(me)}</p>
           </div>
         </div>
       </div>
@@ -121,8 +121,8 @@ function UserMenu() {
         aria-haspopup="menu"
         aria-expanded={open}
       >
-        <Avatar name={me.user.fullName} className="size-7 text-[11px]" />
-        <span className="hidden max-w-40 truncate text-[13px] font-medium text-slate-700 sm:block">{me.user.fullName}</span>
+        <Avatar name={me.user.fullName} className="size-7 text-[0.7rem]" />
+        <span className="hidden max-w-40 truncate text-sm font-medium text-slate-800 sm:block">{me.user.fullName}</span>
         <ChevronDown className="size-3.5 text-slate-400" />
       </button>
       {open && (
@@ -182,11 +182,11 @@ export function AppShell({ sections, topBar, brandIcon = Building2 }: { sections
           <Button variant="ghost" size="icon" aria-label="Open menu" className="lg:hidden" onClick={() => setMenuOpen(true)}>
             <Menu />
           </Button>
-          <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-[13px]">
+          <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm">
             {crumbs.map((c, i) => (
               <span key={`${c}-${i}`} className="flex min-w-0 items-center gap-1.5">
                 {i > 0 && <ChevronRight className="size-3.5 shrink-0 text-slate-300" />}
-                <span className={cn('truncate', i === crumbs.length - 1 ? 'font-medium text-slate-900' : 'text-slate-500')}>{c}</span>
+                <span className={cn('truncate', i === crumbs.length - 1 ? 'font-semibold text-slate-900' : 'text-slate-600')}>{c}</span>
               </span>
             ))}
           </nav>

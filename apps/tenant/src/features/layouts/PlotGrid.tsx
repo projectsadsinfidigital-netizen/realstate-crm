@@ -60,7 +60,7 @@ export function PlotGrid({
       </div>
       <div className="overflow-x-auto rounded-xl border border-border bg-[#f7f8f4] p-4">
         <div className="space-y-2" style={{ minWidth: Math.max(480, cols * 72) }}>
-          <div className="flex h-6 items-center justify-center rounded bg-slate-300/60 text-[10px] font-semibold uppercase tracking-[0.3em] text-slate-600">Main approach road</div>
+          <div className="flex h-6 items-center justify-center rounded bg-slate-300/60 text-[0.65rem] font-semibold uppercase tracking-[0.3em] text-slate-600">Main approach road</div>
           {Array.from({ length: rowCount }, (_, r) => (
             <div key={r}>
               <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
@@ -73,7 +73,7 @@ export function PlotGrid({
                         type="button"
                         aria-label={`Empty cell row ${r + 1}, column ${c + 1}`}
                         onClick={() => onCellClick(r, c)}
-                        className="h-16 rounded-md border border-dashed border-slate-400 text-[10px] text-slate-400 hover:border-primary hover:bg-blue-50 hover:text-primary"
+                        className="h-16 rounded-md border border-dashed border-slate-400 text-[0.65rem] text-slate-400 hover:border-primary hover:bg-blue-50 hover:text-primary"
                       >
                         {r + 1}·{c + 1}
                       </button>
@@ -101,7 +101,7 @@ export function PlotGrid({
                       )}
                     >
                       <span className="text-xs font-bold">{p.plotNumber ?? p.propertyCode}</span>
-                      <span className="text-[10px] leading-tight opacity-80">
+                      <span className="text-[0.65rem] leading-tight opacity-80">
                         {Number(p.area).toLocaleString('en-IN')} {p.areaUnit.toLowerCase()}
                         <br />
                         {compactINR(p.totalPrice)}
@@ -111,7 +111,7 @@ export function PlotGrid({
                 })}
               </div>
               {r % 2 === 1 && r !== rowCount - 1 && (
-                <div className="mt-2 flex h-5 items-center justify-center rounded bg-slate-300/50 text-[9px] font-semibold uppercase tracking-[0.3em] text-slate-500">Internal road</div>
+                <div className="mt-2 flex h-5 items-center justify-center rounded bg-slate-300/50 text-[9px] font-semibold uppercase tracking-[0.3em] text-slate-600">Internal road</div>
               )}
             </div>
           ))}

@@ -1,7 +1,7 @@
 // Enum values mirrored from prisma/schema.prisma so the frontend never imports Prisma.
 // Keep these in sync with the schema (a test in apps/api checks it).
 
-export const COMPANY_STATUSES = ['PENDING', 'ACTIVE', 'SUSPENDED', 'DEACTIVATED'] as const;
+export const COMPANY_STATUSES = ['PENDING', 'ACTIVE', 'SUSPENDED', 'DEACTIVATED', 'ARCHIVED'] as const;
 export type CompanyStatus = (typeof COMPANY_STATUSES)[number];
 
 export const USER_STATUSES = ['INVITED', 'ACTIVE', 'DISABLED'] as const;

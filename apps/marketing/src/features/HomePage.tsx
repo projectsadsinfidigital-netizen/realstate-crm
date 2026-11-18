@@ -59,7 +59,7 @@ export function HomePage() {
         <div className="mx-auto max-w-2xl text-center">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">Everything in one place</p>
           <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Simple tools for every part of a sale</h2>
-          <p className="mt-4 text-[15px] leading-relaxed text-muted-foreground">From the first enquiry about a plot to the final receipt, your whole team works from the same up-to-date information.</p>
+          <p className="mt-4 text-[0.95rem] leading-relaxed text-muted-foreground">From the first enquiry about a plot to the final receipt, your whole team works from the same up-to-date information.</p>
         </div>
         <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {FEATURES.map((f) => (

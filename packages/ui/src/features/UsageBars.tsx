@@ -16,7 +16,7 @@ function Row({ k, u, action }: { k: LimitKey; u: UsageDto; action?: ReactNode })
         <span className="font-semibold text-slate-900">{used.toLocaleString('en-IN')}</span> · Unlimited
       </span>
     ) : max === 0 ? (
-      <span className="text-slate-500">Not included</span>
+      <span className="text-slate-600">Not included</span>
     ) : (
       <span>
         <span className={cn('font-semibold', pct >= 100 ? 'text-red-700' : 'text-slate-900')}>{used.toLocaleString('en-IN')}</span> of{' '}
@@ -30,12 +30,12 @@ function Row({ k, u, action }: { k: LimitKey; u: UsageDto; action?: ReactNode })
         <span className="flex items-center gap-2 font-medium text-slate-700" title={info.hint}>
           {info.label}
           {override && (
-            <span className="rounded bg-violet-50 px-1.5 py-0.5 text-[11px] font-medium text-violet-700" title={`Custom limit: ${override.reason}`}>
+            <span className="rounded bg-violet-50 px-1.5 py-0.5 text-[0.7rem] font-medium text-violet-700" title={`Custom limit: ${override.reason}`}>
               Custom
             </span>
           )}
         </span>
-        <span className="tabular flex items-center gap-3 text-[13px] text-slate-500">
+        <span className="tabular flex items-center gap-3 text-[0.82rem] text-slate-600">
           {right}
           {action}
         </span>

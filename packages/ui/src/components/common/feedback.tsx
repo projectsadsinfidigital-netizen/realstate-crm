@@ -72,17 +72,17 @@ export function StatCard({
     green: 'text-emerald-600',
     amber: 'text-amber-600',
     violet: 'text-violet-600',
-    slate: 'text-slate-500',
+    slate: 'text-slate-600',
     rose: 'text-rose-600',
   };
   return (
     <Card className="px-5 py-4">
       <div className="flex items-center justify-between gap-3">
-        <p className="truncate text-[13px] font-medium text-slate-500">{label}</p>
+        <p className="truncate text-[0.82rem] font-medium text-slate-600">{label}</p>
         <Icon className={cn('size-4 shrink-0', tones[tone])} />
       </div>
       <p className="tabular mt-2 truncate text-2xl font-semibold tracking-tight text-slate-900">{value}</p>
-      {sub && <p className="mt-1 text-xs text-slate-500">{sub}</p>}
+      {sub && <p className="mt-1 text-xs text-slate-600">{sub}</p>}
     </Card>
   );
 }
@@ -138,18 +138,5 @@ export function ConfirmDialog({
         )}
       </div>
     </Dialog>
-  );
-}
-
-/** "Coming in Phase N" placeholder – clearly marked, never shows numbers. */
-export function PendingModuleCard({ title, phase, description }: { title: string; phase: number; description: string }) {
-  return (
-    <Card className="border-dashed bg-transparent p-5 shadow-none">
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-medium">{title}</p>
-        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-600">Coming soon · Phase {phase}</span>
-      </div>
-      <p className="mt-2 text-xs text-muted-foreground">{description}</p>
-    </Card>
   );
 }

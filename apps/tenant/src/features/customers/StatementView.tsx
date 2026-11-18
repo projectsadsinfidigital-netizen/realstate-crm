@@ -41,7 +41,7 @@ export function StatementDownloads({ statement, csvPath }: { statement: Customer
 function Total({ label, value, tone }: { label: string; value: string; tone?: 'green' | 'red' | 'amber' }) {
   return (
     <div className="px-5 py-4">
-      <p className="text-[13px] font-medium text-slate-500">{label}</p>
+      <p className="text-[0.82rem] font-medium text-slate-600">{label}</p>
       <p
         className={cn(
           'tabular mt-1 text-xl font-semibold tracking-tight',
@@ -75,7 +75,7 @@ export function StatementView({ s, linkBookings, canRemind }: { s: CustomerState
       )}
 
       {s.bookings.length === 0 && (
-        <Card className="px-5 py-10 text-center text-sm text-slate-500">No bookings yet, so there is nothing to show.</Card>
+        <Card className="px-5 py-10 text-center text-sm text-slate-600">No bookings yet, so there is nothing to show.</Card>
       )}
 
       {s.bookings.map((b) => (
@@ -90,7 +90,7 @@ export function StatementView({ s, linkBookings, canRemind }: { s: CustomerState
                 ) : (
                   b.bookingNumber
                 )}{' '}
-                <span className="font-normal text-slate-500">
+                <span className="font-normal text-slate-600">
                   · {b.projectName} / {b.propertyCode} · booked {formatDate(b.bookingDate)}
                 </span>
               </CardTitle>
@@ -109,13 +109,13 @@ export function StatementView({ s, linkBookings, canRemind }: { s: CustomerState
               ] as const
             ).map(([k, v]) => (
               <div key={k} className="px-5 py-3">
-                <p className="text-xs text-slate-500">{k}</p>
+                <p className="text-xs text-slate-600">{k}</p>
                 <p className="tabular font-semibold text-slate-900">{money(v)}</p>
               </div>
             ))}
           </div>
           {b.installments.length === 0 ? (
-            <p className="px-5 py-4 text-sm text-slate-500">{b.status === 'CANCELLED' ? 'Booking cancelled.' : 'No installment schedule for this booking.'}</p>
+            <p className="px-5 py-4 text-sm text-slate-600">{b.status === 'CANCELLED' ? 'Booking cancelled.' : 'No installment schedule for this booking.'}</p>
           ) : (
             <Table>
               <thead>
@@ -158,7 +158,7 @@ export function StatementView({ s, linkBookings, canRemind }: { s: CustomerState
           <CardTitle>Payments and refunds</CardTitle>
         </CardHeader>
         {s.transactions.length === 0 ? (
-          <p className="px-5 py-6 text-sm text-slate-500">No payments yet.</p>
+          <p className="px-5 py-6 text-sm text-slate-600">No payments yet.</p>
         ) : (
           <Table>
             <thead>
@@ -180,13 +180,13 @@ export function StatementView({ s, linkBookings, canRemind }: { s: CustomerState
                   <Td className="whitespace-nowrap font-medium text-slate-900">{x.transactionNumber}</Td>
                   <Td className="whitespace-nowrap">{x.bookingNumber}</Td>
                   <Td>
-                    {humanize(x.type)} <span className="text-xs text-slate-500">· {humanize(x.category)}</span>
+                    {humanize(x.type)} <span className="text-xs text-slate-600">· {humanize(x.category)}</span>
                   </Td>
                   <Td>
                     {methodLabel(x.paymentMethod)}
-                    {x.transactionReference && <span className="block text-xs text-slate-500">{x.transactionReference}</span>}
+                    {x.transactionReference && <span className="block text-xs text-slate-600">{x.transactionReference}</span>}
                   </Td>
-                  <Td>{x.receiptNumber ?? '—'}</Td>
+                  <Td className="whitespace-nowrap">{x.receiptNumber ?? '—'}</Td>
                   <Td>
                     <StatusBadge status={x.status} />
                   </Td>

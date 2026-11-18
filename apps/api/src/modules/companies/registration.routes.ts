@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { registerCompanySchema, transferCompanyOwnerSchema, updateCompanySchema } from '@rems/shared-types';
+import { closureRequestSchema, registerCompanySchema, transferCompanyOwnerSchema, updateCompanySchema } from '@rems/shared-types';
+import { cancelClosure, requestClosure } from './closure.js';
 import { env } from '../../config/env.js';
 import { requireOwner, requirePermission } from '../../middleware/authenticate.js';
 import { transferOwnership } from './ownership.js';
@@ -58,5 +59,20 @@ companyProfileRouter.post('/owner/transfer', requireOwner, async (req: Request, 
   const id = companyOf(req).id;
   const { userId, reason } = parse(transferCompanyOwnerSchema, req.body);
   await db.tenant(id, (tx) => transferOwnership(req, tx, id, userId, reason, 'OWNER'));
+  res.json(await db.tenant(id, (tx) => companyDetail(tx, id)));
+});
+
+/** POST /company/closure-request – the owner asks the platform to close the company. */
+companyProfileRouter.post('/closure-request', requireOwner, async (req: Request, res: Response) => {
+  const id = companyOf(req).id;
+  const { reason } = parse(closureRequestSchema, req.body);
+  await db.tenant(id, (tx) => requestClosure(req, tx, id, req.actor!.userId, reason));
+  res.status(201).json(await db.tenant(id, (tx) => companyDetail(tx, id)));
+});
+
+/** POST /company/closure-request/cancel – the owner withdraws an open request. */
+companyProfileRouter.post('/closure-request/cancel', requireOwner, async (req: Request, res: Response) => {
+  const id = companyOf(req).id;
+  await db.tenant(id, (tx) => cancelClosure(req, tx, id));
   res.json(await db.tenant(id, (tx) => companyDetail(tx, id)));
 });

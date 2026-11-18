@@ -2,8 +2,8 @@ import type { RequestHandler } from 'express';
 import { AppError } from '../shared/errors.js';
 
 const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
-/** A lapsed company must still be able to pay / renew. */
-const ALWAYS_ALLOWED = [/^\/subscriptions(\/|$)/, /^\/payments(\/|$)/];
+/** A lapsed company must still be able to pay / renew – or ask to close the company. */
+const ALWAYS_ALLOWED = [/^\/subscriptions(\/|$)/, /^\/payments(\/|$)/, /^\/company\/closure-request(\/|$)/];
 
 /**
  * Blocks writes for companies whose subscription is lapsed (READ_ONLY). Reads keep working

@@ -80,7 +80,13 @@ export const RESERVED_SLUGS = [
 export const paginationQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
-  search: z.string().trim().max(100).optional(),
+  // Escaped for LIKE: Prisma's `contains` would otherwise treat % and _ as wildcards ("%" matched everything).
+  search: z
+    .string()
+    .trim()
+    .max(100)
+    .transform((s) => s.replace(/[\\%_]/g, '\\$&'))
+    .optional(),
 });
 export type PaginationQuery = z.infer<typeof paginationQuerySchema>;
 
@@ -179,6 +185,19 @@ export const companyStatusSchema = z.object({
   status: z.enum(['ACTIVE', 'SUSPENDED', 'DEACTIVATED']),
   reason: z.string().trim().min(3, 'Give a reason.').max(500),
 });
+
+/** Super Admin archives ("deletes") or restores a company – reason required, audited. */
+export const companyArchiveSchema = z.object({ reason: z.string().trim().min(3, 'Give a reason.').max(500) });
+
+/** Owner asks the platform to close the company. */
+export const closureRequestSchema = z.object({ reason: z.string().trim().min(3, 'Tell us why you want to close the company.').max(1000) });
+
+/** Super Admin approves or rejects a closure request. A note is required when rejecting. */
+export const closureDecisionSchema = z.discriminatedUnion('decision', [
+  z.object({ decision: z.literal('APPROVE'), note: z.string().trim().max(500).optional() }),
+  z.object({ decision: z.literal('REJECT'), note: z.string().trim().min(3, 'Tell the owner why.').max(500) }),
+]);
+export type ClosureDecisionInput = z.infer<typeof closureDecisionSchema>;
 
 // ------------------------------------------------------------------ plans, settings, billing
 const limitValue = z.number().int().min(0).max(1_000_000_000).nullable();

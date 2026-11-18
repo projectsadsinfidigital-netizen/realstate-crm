@@ -159,7 +159,7 @@ function PlanDialog({ plan, onClose }: { plan: PlanDto; onClose: () => void }) {
         </FormField>
         <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4 sm:col-span-3">
           <span className="text-sm font-semibold text-slate-800">Package limits</span>
-          <span className="text-xs text-slate-500">Fill with sample values:</span>
+          <span className="text-xs text-slate-600">Fill with sample values:</span>
           {(Object.keys(SAMPLE_PLAN_LIMITS) as (keyof typeof SAMPLE_PLAN_LIMITS)[]).map((s) => (
             <Button key={s} type="button" size="sm" variant="outline" onClick={() => setV({ ...v, limits: { ...SAMPLE_PLAN_LIMITS[s] } })}>
               {humanize(s)}

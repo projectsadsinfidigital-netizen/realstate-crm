@@ -21,7 +21,6 @@ let appKind: AppKind = 'tenant';
 export function configureApp(kind: AppKind) {
   appKind = kind;
 }
-export const currentApp = () => appKind;
 export const rootDomain = root;
 
 export type Workspace = { kind: 'PLATFORM' } | { kind: 'COMPANY'; slug: string | null; devHeader: boolean };

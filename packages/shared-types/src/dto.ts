@@ -147,6 +147,26 @@ export interface CompanyDetailDto {
   owner: { id: string; fullName: string; email: string } | null;
   subscription: SubscriptionDto | null;
   usage: UsageDto;
+  archivedAt: string | null;
+  archiveReason: string | null;
+  /** The most recent request from the owner to close the company (any status), if any. */
+  closureRequest: ClosureRequestDto | null;
+}
+
+export type ClosureRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
+
+export interface ClosureRequestDto {
+  id: string;
+  companyId: string;
+  companyName: string;
+  companySlug: string;
+  status: ClosureRequestStatus;
+  reason: string;
+  requestedBy: { id: string; fullName: string; email: string };
+  decidedByEmail: string | null;
+  decisionNote: string | null;
+  decidedAt: string | null;
+  createdAt: string;
 }
 
 export interface PlatformDashboardDto {

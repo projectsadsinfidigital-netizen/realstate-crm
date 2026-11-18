@@ -81,7 +81,7 @@ type Tab = 'overview' | 'emis' | 'inventory';
 /** "Updated 3:42 pm" with a refresh button; data also refreshes every minute and when you come back to the tab. */
 function SyncStatus({ updatedAt, fetching, onRefresh }: { updatedAt: number; fetching: boolean; onRefresh: () => void }) {
   return (
-    <span className="mr-1 inline-flex items-center gap-1.5 text-xs text-slate-500">
+    <span className="mr-1 inline-flex items-center gap-1.5 text-xs text-slate-600">
       <span className={cn('size-1.5 rounded-full', fetching ? 'animate-pulse bg-blue-500' : 'bg-emerald-500')} />
       {fetching ? 'Updating…' : updatedAt ? `Updated ${new Date(updatedAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}` : ''}
       <Button variant="ghost" size="icon" className="size-7" onClick={onRefresh} disabled={fetching} aria-label="Refresh dashboard" title="Refresh">
@@ -133,11 +133,11 @@ function CompanyDashboard() {
               aria-current={tab === t.key ? 'page' : undefined}
               className={cn(
                 '-mb-px inline-flex items-center gap-2 border-b-2 px-0.5 pb-3 text-sm font-medium transition-colors',
-                tab === t.key ? 'border-primary text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800',
+                tab === t.key ? 'border-primary text-slate-900' : 'border-transparent text-slate-600 hover:text-slate-800',
               )}
             >
               {t.label}
-              {!!t.badge && <span className="rounded-full bg-red-100 px-1.5 text-[11px] font-semibold text-red-700">{t.badge}</span>}
+              {!!t.badge && <span className="rounded-full bg-red-100 px-1.5 text-[0.7rem] font-semibold text-red-700">{t.badge}</span>}
             </button>
           ))}
       </nav>
@@ -203,14 +203,14 @@ function Kpi({
   const t = KPI_TONES[tone];
   return (
     <Card className="flex min-w-0 flex-col p-4">
-      <div className="flex items-center justify-between gap-2">
-        <p className="truncate text-[13px] font-medium text-slate-500">{label}</p>
+      <div className="flex items-start justify-between gap-2">
+        <p className="min-h-[2.5em] text-[0.82rem] font-medium leading-tight text-slate-600">{label}</p>
         <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-lg ring-1', t.chip)}>
           <Icon className="size-4" />
         </span>
       </div>
       <p className={cn('tabular mt-1 truncate text-2xl font-semibold tracking-tight', valueTone ?? 'text-slate-900')}>{value}</p>
-      {sub && <div className="mt-0.5 truncate text-xs text-slate-500">{sub}</div>}
+      {sub && <div className="mt-0.5 truncate text-xs text-slate-600">{sub}</div>}
       <div className="mt-auto pt-3">
         {trend ? (
           <Sparkline values={trend} color={t.color} className="h-8 w-full" />
@@ -257,7 +257,7 @@ function WelcomeBanner({ f, emis, onOpenEmis }: { f: FinanceDashboardDto; emis?:
           <p className="text-sm text-blue-200/90">
             {hello}, {me?.user.fullName.split(' ')[0]}
           </p>
-          <h2 className="mt-1 text-2xl font-semibold tracking-tight sm:text-[28px]">
+          <h2 className="mt-1 text-2xl font-semibold tracking-tight sm:text-[1.75rem]">
             {compactINR(thisMonth.collected)} collected this month
           </h2>
           <p className="mt-2 text-sm text-slate-300">
@@ -312,7 +312,7 @@ function Change({ now, before }: { now: number; before: number }) {
   return (
     <span className={cn('inline-flex items-center gap-0.5 font-medium', up ? 'text-emerald-700' : 'text-red-700')}>
       {up ? <ArrowUpRight className="size-3.5" /> : <ArrowDownRight className="size-3.5" />}
-      {Math.abs(pct)}% <span className="font-normal text-slate-500">vs last month</span>
+      {Math.abs(pct)}% <span className="font-normal text-slate-600">vs last month</span>
     </span>
   );
 }
@@ -449,15 +449,15 @@ function Finance({ f, emis, onOpenEmis }: { f: FinanceDashboardDto; emis?: EmiDa
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-medium text-slate-900">{a.label}</span>
-                  <span className="block truncate text-xs text-slate-500">{a.detail}</span>
+                  <span className="block truncate text-xs text-slate-600">{a.detail}</span>
                 </span>
                 <span className="tabular text-sm font-semibold text-slate-900">{a.value}</span>
                 <ChevronRight className="size-4 text-slate-300 group-hover:text-slate-500" />
               </Link>
             ))}
-            {open.length === 0 && <p className="px-5 py-6 text-sm text-slate-500">No overdue money, payments to verify, refunds or commission waiting.</p>}
+            {open.length === 0 && <p className="px-5 py-6 text-sm text-slate-600">No overdue money, payments to verify, refunds or commission waiting.</p>}
           </div>
-          <Link to="/installments" className="flex items-center gap-2 border-t border-border px-5 py-3 text-xs text-slate-500 hover:text-slate-700">
+          <Link to="/installments" className="flex items-center gap-2 border-t border-border px-5 py-3 text-xs text-slate-600 hover:text-slate-700">
             <BellRing className="size-3.5" /> {f.remindersLast7Days} payment reminder{f.remindersLast7Days === 1 ? '' : 's'} sent in the last 7 days
           </Link>
         </Card>
@@ -481,7 +481,7 @@ function Finance({ f, emis, onOpenEmis }: { f: FinanceDashboardDto; emis?: EmiDa
           )}
         </CardHeader>
         {f.upcomingInstallments.length === 0 ? (
-          <p className="px-5 py-6 text-sm text-slate-500">Nothing due in the next 30 days.</p>
+          <p className="px-5 py-6 text-sm text-slate-600">Nothing due in the next 30 days.</p>
         ) : (
           <Table>
             <thead>
@@ -510,7 +510,7 @@ function Finance({ f, emis, onOpenEmis }: { f: FinanceDashboardDto; emis?: EmiDa
                     <Link to={`/bookings/${i.bookingId}`} className="text-primary hover:underline">
                       {i.bookingNumber}
                     </Link>
-                    <span className="text-xs text-slate-500"> · #{i.installmentNumber}</span>
+                    <span className="text-xs text-slate-600"> · #{i.installmentNumber}</span>
                   </Td>
                   <Td className={cn(i.dueDate < today && 'font-medium text-red-700')}>{formatDate(i.dueDate)}</Td>
                   <Td className="text-right font-semibold text-slate-900">{formatINR(i.outstanding)}</Td>
@@ -547,7 +547,7 @@ function Finance({ f, emis, onOpenEmis }: { f: FinanceDashboardDto; emis?: EmiDa
                 </span>
               </Link>
             ))}
-            {f.recentPayments.length === 0 && <p className="px-5 py-6 text-sm text-slate-500">No payments yet.</p>}
+            {f.recentPayments.length === 0 && <p className="px-5 py-6 text-sm text-slate-600">No payments yet.</p>}
           </div>
         </Card>
         <Card>
@@ -567,7 +567,7 @@ function Finance({ f, emis, onOpenEmis }: { f: FinanceDashboardDto; emis?: EmiDa
                 </span>
               </Link>
             ))}
-            {f.recentBookings.length === 0 && <p className="px-5 py-6 text-sm text-slate-500">No bookings yet.</p>}
+            {f.recentBookings.length === 0 && <p className="px-5 py-6 text-sm text-slate-600">No bookings yet.</p>}
           </div>
         </Card>
       </div>
@@ -609,7 +609,7 @@ function Inventory({ d }: { d: CompanyDashboardDto }) {
           </div>
         </CardContent>
         {d.projects.length === 0 ? (
-          <p className="px-5 py-6 text-sm text-slate-500">Add a project to see its inventory.</p>
+          <p className="px-5 py-6 text-sm text-slate-600">Add a project to see its inventory.</p>
         ) : (
           <Table>
             <thead>
@@ -656,7 +656,7 @@ function Inventory({ d }: { d: CompanyDashboardDto }) {
                   <span className="min-w-0 truncate">
                     <span className="mr-2 text-slate-400">{i + 1}</span>
                     <span className="font-medium text-slate-900">{b.fullName}</span>
-                    <span className="text-xs text-slate-500"> · {b.bookings} booking{b.bookings === 1 ? '' : 's'}</span>
+                    <span className="text-xs text-slate-600"> · {b.bookings} booking{b.bookings === 1 ? '' : 's'}</span>
                   </span>
                   <span className="tabular font-semibold text-slate-900">{compactINR(b.collected)}</span>
                 </Link>
@@ -680,10 +680,10 @@ function Inventory({ d }: { d: CompanyDashboardDto }) {
             {d.recentCustomers.map((c) => (
               <Link key={c.id} to={`/customers/${c.id}`} className="flex items-center justify-between px-5 py-2.5 text-sm hover:bg-slate-50">
                 <PersonCell name={c.fullName} size="sm" />
-                <span className="shrink-0 text-xs text-slate-500">{c.customerCode}</span>
+                <span className="shrink-0 text-xs text-slate-600">{c.customerCode}</span>
               </Link>
             ))}
-            {d.recentCustomers.length === 0 && <p className="px-5 py-6 text-sm text-slate-500">No customers yet.</p>}
+            {d.recentCustomers.length === 0 && <p className="px-5 py-6 text-sm text-slate-600">No customers yet.</p>}
           </div>
         </Card>
       </div>

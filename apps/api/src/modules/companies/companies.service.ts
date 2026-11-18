@@ -15,6 +15,7 @@ import { writeAudit } from '../audit-logs/audit.service.js';
 import { usageWithLimits } from '../subscriptions/entitlements.js';
 import { createDefaultCommissionSetup } from '../commissions/engine.js';
 import { subInclude, toSubscriptionDto } from '../subscriptions/mappers.js';
+import { latestClosureRequest } from './closure.js';
 
 const DAY = 86_400_000;
 
@@ -134,6 +135,9 @@ export async function companyDetail(tx: Tx, id: string): Promise<CompanyDetailDt
     owner,
     subscription: sub ? toSubscriptionDto(sub) : null,
     usage: await usageWithLimits(tx, id),
+    archivedAt: c.archivedAt?.toISOString() ?? null,
+    archiveReason: c.archiveReason,
+    closureRequest: await latestClosureRequest(tx, id),
   };
 }
 
@@ -154,6 +158,7 @@ export async function changeCompanyStatus(
 ) {
   const company = await tx.company.findUnique({ where: { id } });
   if (!company) throw notFound('Company');
+  if (company.status === 'ARCHIVED') throw new AppError(409, 'COMPANY_ARCHIVED', 'This company is deleted. Restore it first.');
   if (company.status === status) throw new AppError(409, 'NO_CHANGE', `The company is already ${status.toLowerCase()}.`);
   await tx.company.update({ where: { id }, data: { status } });
   await writeAudit(tx, req, {
