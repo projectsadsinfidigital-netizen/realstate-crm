@@ -1,8 +1,30 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { CountUp } from '@rems/ui/components/common/CountUp';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, BellRing, CalendarClock, ChevronRight, CircleCheck, ClipboardList, ClipboardPlus, HandCoins, Hourglass, RefreshCw, Undo2, UserPlus, Wallet, type LucideIcon } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowDownRight,
+  ArrowRight,
+  ArrowUpRight,
+  BarChart3,
+  BellRing,
+  Building2,
+  CalendarClock,
+  ChevronRight,
+  CircleCheck,
+  ClipboardList,
+  ClipboardPlus,
+  HandCoins,
+  Hourglass,
+  Receipt,
+  RefreshCw,
+  Undo2,
+  UserPlus,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react';
 import {
   humanize,
   LIMIT_INFO,
@@ -32,7 +54,8 @@ const STATUS_COLORS: Record<Exclude<PropertyStatus, 'CANCELLED'>, string> = {
   AVAILABLE: '#059669',
   RESERVED: '#d97706',
   BOOKED: '#2563eb',
-  SOLD: '#7c3aed',
+  // Same as the plot and tower views (dark slate = sold).
+  SOLD: '#334155',
   BLOCKED: '#94a3b8',
 };
 // Chart pair validated for colour-blind separation (bars also differ by position).
@@ -172,12 +195,15 @@ function CompanyDashboard() {
 // ------------------------------------------------------------------ finance
 
 const KPI_TONES = {
-  blue: { chip: 'bg-blue-50 text-blue-600 ring-blue-100', color: '#2563eb', bar: 'bg-blue-500' },
-  green: { chip: 'bg-emerald-50 text-emerald-600 ring-emerald-100', color: '#059669', bar: 'bg-emerald-500' },
-  amber: { chip: 'bg-amber-50 text-amber-600 ring-amber-100', color: '#d97706', bar: 'bg-amber-500' },
-  red: { chip: 'bg-red-50 text-red-600 ring-red-100', color: '#dc2626', bar: 'bg-red-500' },
-  violet: { chip: 'bg-violet-50 text-violet-600 ring-violet-100', color: '#7c3aed', bar: 'bg-violet-500' },
+  blue: { chip: 'bg-blue-50 text-blue-600 ring-blue-100', color: '#2563eb', bar: 'bg-blue-500', accent: 'from-blue-500 to-sky-400' },
+  green: { chip: 'bg-emerald-50 text-emerald-600 ring-emerald-100', color: '#059669', bar: 'bg-emerald-500', accent: 'from-emerald-500 to-teal-400' },
+  amber: { chip: 'bg-amber-50 text-amber-600 ring-amber-100', color: '#d97706', bar: 'bg-amber-500', accent: 'from-amber-500 to-orange-400' },
+  red: { chip: 'bg-red-50 text-red-600 ring-red-100', color: '#dc2626', bar: 'bg-red-500', accent: 'from-red-500 to-rose-400' },
+  violet: { chip: 'bg-violet-50 text-violet-600 ring-violet-100', color: '#7c3aed', bar: 'bg-violet-500', accent: 'from-violet-500 to-indigo-400' },
 } as const;
+
+/** Stagger helper: style={stagger(2)} → this element animates in 2 steps later. */
+const stagger = (i: number, step = 70) => ({ '--d': `${i * step}ms` }) as CSSProperties;
 
 /** Headline number card: icon, value, one line of context and a trend line or progress bar. */
 function Kpi({
@@ -189,6 +215,7 @@ function Kpi({
   trend,
   progress,
   valueTone,
+  index = 0,
 }: {
   label: string;
   value: string;
@@ -199,17 +226,26 @@ function Kpi({
   /** 0–100 */
   progress?: number;
   valueTone?: string;
+  /** Position in the row, for the staggered entrance. */
+  index?: number;
 }) {
   const t = KPI_TONES[tone];
   return (
-    <Card className="flex min-w-0 flex-col p-4">
+    <Card
+      className="ui-enter group relative flex min-w-0 flex-col overflow-hidden p-4 transition duration-300 hover:-translate-y-1 hover:shadow-lift"
+      style={stagger(index, 80)}
+    >
+      {/* Accent strip that brightens on hover */}
+      <span className={cn('absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r opacity-70 transition-opacity group-hover:opacity-100', t.accent)} aria-hidden />
       <div className="flex items-start justify-between gap-2">
         <p className="min-h-[2.5em] text-[0.82rem] font-medium leading-tight text-slate-600">{label}</p>
-        <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-lg ring-1', t.chip)}>
+        <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-lg ring-1 transition duration-300 group-hover:-rotate-6 group-hover:scale-110', t.chip)}>
           <Icon className="size-4" />
         </span>
       </div>
-      <p className={cn('tabular mt-1 truncate text-2xl font-semibold tracking-tight', valueTone ?? 'text-slate-900')}>{value}</p>
+      <p className={cn('tabular mt-1 truncate text-2xl font-semibold tracking-tight', valueTone ?? 'text-slate-900')}>
+        <CountUp value={value} />
+      </p>
       {sub && <div className="mt-0.5 truncate text-xs text-slate-600">{sub}</div>}
       <div className="mt-auto pt-3">
         {trend ? (
@@ -217,7 +253,7 @@ function Kpi({
         ) : progress !== undefined ? (
           <div className="flex h-8 items-end">
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-              <div className={cn('h-full rounded-full', t.bar)} style={{ width: `${Math.min(100, Math.max(0, progress))}%` }} />
+              <div className={cn('ui-grow-x h-full rounded-full bg-gradient-to-r', t.accent)} style={{ width: `${Math.min(100, Math.max(0, progress))}%` }} />
             </div>
           </div>
         ) : (
@@ -228,16 +264,43 @@ function Kpi({
   );
 }
 
-/** Ring showing a percentage (white on the dark banner). */
+/** Ring showing a percentage (white on the dark banner); fills up when it appears. */
 function Ring({ pct }: { pct: number }) {
-  const r = 30;
-  const c = 2 * Math.PI * r;
+  const p = Math.min(100, Math.max(0, pct));
   return (
     <svg viewBox="0 0 76 76" className="size-20 -rotate-90" aria-hidden>
-      <circle cx="38" cy="38" r={r} fill="none" stroke="rgb(255 255 255 / 0.15)" strokeWidth="7" />
-      <circle cx="38" cy="38" r={r} fill="none" stroke="#34d399" strokeWidth="7" strokeLinecap="round" strokeDasharray={`${(Math.min(100, pct) / 100) * c} ${c}`} />
+      <defs>
+        <linearGradient id="ring-grad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#34d399" />
+          <stop offset="100%" stopColor="#38bdf8" />
+        </linearGradient>
+      </defs>
+      <circle cx="38" cy="38" r="30" fill="none" stroke="rgb(255 255 255 / 0.12)" strokeWidth="7" />
+      <circle
+        className="ui-ring"
+        cx="38"
+        cy="38"
+        r="30"
+        fill="none"
+        stroke="url(#ring-grad)"
+        strokeWidth="7"
+        strokeLinecap="round"
+        pathLength={100}
+        strokeDasharray={`${p} 100`}
+        style={{ '--pct': p } as CSSProperties}
+      />
     </svg>
   );
+}
+
+/** Live clock for the banner (updates every 30 s). */
+function Clock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  return <>{now.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</>;
 }
 
 /** Greeting banner at the top of the overview. */
@@ -250,15 +313,20 @@ function WelcomeBanner({ f, emis, onOpenEmis }: { f: FinanceDashboardDto; emis?:
   const pct = emis && monthDue > 0 ? Math.round((Number(emis.thisMonth.paid) / monthDue) * 100) : null;
   const overdue = f.overdue.installments;
   return (
-    <div className="brand-gradient relative overflow-hidden rounded-xl px-6 py-6 text-white shadow-lift sm:px-8">
-      <div className="pointer-events-none absolute -right-16 -top-24 size-72 rounded-full bg-blue-500/20 blur-3xl" />
+    <div className="ui-enter ui-shimmer brand-gradient relative overflow-hidden rounded-2xl px-6 py-6 text-white shadow-lift sm:px-8">
+      <div className="ui-aurora pointer-events-none absolute -right-16 -top-24 size-72 rounded-full bg-blue-500/25 blur-3xl" aria-hidden />
+      <div className="ui-aurora pointer-events-none absolute -bottom-24 left-1/3 size-64 rounded-full bg-emerald-400/15 blur-3xl [animation-delay:-6s]" aria-hidden />
+      <div className="ui-aurora pointer-events-none absolute -left-20 top-0 size-56 rounded-full bg-indigo-500/20 blur-3xl [animation-delay:-11s]" aria-hidden />
       <div className="relative flex flex-wrap items-center justify-between gap-6">
         <div className="min-w-0 max-w-xl">
-          <p className="text-sm text-blue-200/90">
+          <p className="flex items-center gap-2 text-sm text-blue-200/90">
             {hello}, {me?.user.fullName.split(' ')[0]}
+            <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[0.7rem] text-slate-200">
+              <span className="size-1.5 animate-pulse rounded-full bg-emerald-400" /> <Clock />
+            </span>
           </p>
           <h2 className="mt-1 text-2xl font-semibold tracking-tight sm:text-[1.75rem]">
-            {compactINR(thisMonth.collected)} collected this month
+            <CountUp value={compactINR(thisMonth.collected)} /> collected this month
           </h2>
           <p className="mt-2 text-sm text-slate-300">
             {thisMonth.bookings} new booking{thisMonth.bookings === 1 ? '' : 's'} this month ·{' '}
@@ -284,10 +352,12 @@ function WelcomeBanner({ f, emis, onOpenEmis }: { f: FinanceDashboardDto; emis?:
           )}
         </div>
         {pct !== null && (
-          <div className="flex items-center gap-4 rounded-xl bg-white/[0.06] px-5 py-4 ring-1 ring-white/10">
+          <div className="flex items-center gap-4 rounded-xl bg-white/[0.06] px-5 py-4 ring-1 ring-white/10 backdrop-blur-sm transition hover:bg-white/[0.09]">
             <div className="relative">
               <Ring pct={pct} />
-              <span className="absolute inset-0 flex items-center justify-center text-base font-semibold">{pct}%</span>
+              <span className="absolute inset-0 flex items-center justify-center text-base font-semibold">
+                <CountUp value={`${pct}%`} duration={1600} />
+              </span>
             </div>
             <div className="text-sm">
               <p className="font-medium">This month's EMIs</p>
@@ -301,6 +371,41 @@ function WelcomeBanner({ f, emis, onOpenEmis }: { f: FinanceDashboardDto; emis?:
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Colourful shortcuts to the most used screens (only those the user may open). */
+function QuickActions() {
+  const { can } = useAuth();
+  const actions: { to: string; label: string; hint: string; icon: LucideIcon; tone: string; show: boolean }[] = [
+    { to: '/bookings/new', label: 'New booking', hint: 'Reserve a plot or flat', icon: ClipboardPlus, tone: 'from-blue-500 to-indigo-500', show: can('bookings:manage') },
+    { to: '/customers', label: 'Customers', hint: 'Register or find a buyer', icon: UserPlus, tone: 'from-emerald-500 to-teal-500', show: can('customers:read') || can('customers:create') },
+    { to: '/payments', label: 'Payments', hint: 'Verify and receipt', icon: Wallet, tone: 'from-sky-500 to-cyan-500', show: can('transactions:read') },
+    { to: '/buildings', label: 'Buildings', hint: 'Tower & floor view', icon: Building2, tone: 'from-violet-500 to-fuchsia-500', show: can('inventory:read') },
+    { to: '/expenses', label: 'Expenses', hint: 'Record a cost', icon: Receipt, tone: 'from-amber-500 to-orange-500', show: can('expenses:read') },
+    { to: '/reports', label: 'Reports', hint: 'Sales, dues, cash', icon: BarChart3, tone: 'from-rose-500 to-pink-500', show: can('reports:read') || can('reports:financial') },
+  ];
+  const shown = actions.filter((a) => a.show);
+  if (!shown.length) return null;
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+      {shown.map((a, i) => (
+        <Link
+          key={a.to}
+          to={a.to}
+          style={stagger(i + 1, 60)}
+          className="ui-enter group flex items-center gap-3 rounded-xl border border-border bg-surface p-3 shadow-card transition duration-300 hover:-translate-y-0.5 hover:border-transparent hover:shadow-lift xl:flex-col xl:items-start xl:gap-2.5 xl:p-4"
+        >
+          <span className={cn('flex size-10 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-white shadow-sm transition duration-300 group-hover:scale-110 group-hover:rotate-3', a.tone)}>
+            <a.icon className="size-[1.1rem]" />
+          </span>
+          <span className="min-w-0 xl:w-full">
+            <span className="block truncate text-sm font-semibold text-slate-900">{a.label}</span>
+            <span className="block truncate text-xs text-slate-600">{a.hint}</span>
+          </span>
+        </Link>
+      ))}
     </div>
   );
 }
@@ -375,10 +480,12 @@ function Finance({ f, emis, onOpenEmis }: { f: FinanceDashboardDto; emis?: EmiDa
   return (
     <>
       <WelcomeBanner f={f} emis={emis} onOpenEmis={onOpenEmis} />
+      <QuickActions />
 
       {/* Headline numbers */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <Kpi
+          index={0}
           label="Collected this month"
           icon={Wallet}
           tone="blue"
@@ -387,6 +494,7 @@ function Finance({ f, emis, onOpenEmis }: { f: FinanceDashboardDto; emis?: EmiDa
           trend={months.map((m) => Number(m.collected))}
         />
         <Kpi
+          index={1}
           label="Collected to date"
           icon={CircleCheck}
           tone="green"
@@ -395,8 +503,9 @@ function Finance({ f, emis, onOpenEmis }: { f: FinanceDashboardDto; emis?: EmiDa
           progress={collectedPct}
           valueTone="text-emerald-700"
         />
-        <Kpi label="Outstanding" icon={Hourglass} tone="amber" value={compactINR(f.outstanding)} sub="Still to be collected" progress={100 - collectedPct} />
+        <Kpi index={2} label="Outstanding" icon={Hourglass} tone="amber" value={compactINR(f.outstanding)} sub="Still to be collected" progress={100 - collectedPct} />
         <Kpi
+          index={3}
           label="Overdue"
           icon={AlertTriangle}
           tone="red"
@@ -406,6 +515,7 @@ function Finance({ f, emis, onOpenEmis }: { f: FinanceDashboardDto; emis?: EmiDa
           progress={Number(f.outstanding) > 0 ? (Number(f.overdue.amount) / Number(f.outstanding)) * 100 : 0}
         />
         <Kpi
+          index={4}
           label="Bookings this month"
           icon={ClipboardList}
           tone="violet"
@@ -417,7 +527,7 @@ function Finance({ f, emis, onOpenEmis }: { f: FinanceDashboardDto; emis?: EmiDa
 
       {/* Chart + needs attention */}
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
+        <Card className="ui-enter lg:col-span-2" style={stagger(5, 80)}>
           <CardHeader>
             <CardTitle>Sales &amp; collections</CardTitle>
             <CardDescription>Last 12 months · value of new bookings vs verified money received</CardDescription>
@@ -425,26 +535,48 @@ function Finance({ f, emis, onOpenEmis }: { f: FinanceDashboardDto; emis?: EmiDa
           <CardContent className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chart} barGap={2} margin={{ left: 0, right: 8 }}>
-                <CartesianGrid vertical={false} stroke="#eef2f7" />
-                <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#64748b' }} tickLine={false} axisLine={false} />
-                <YAxis tickFormatter={(v: number) => compactINR(v).replace('₹', '')} tick={{ fontSize: 11, fill: '#64748b' }} tickLine={false} axisLine={false} width={52} />
-                <Tooltip formatter={(v) => formatINR(Number(v), { decimals: false })} cursor={{ fill: '#f1f5f9' }} contentStyle={{ borderRadius: 8, borderColor: '#e2e8f0', fontSize: 12 }} />
+                <defs>
+                  <linearGradient id="bar-booked" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#60a5fa" />
+                    <stop offset="100%" stopColor={BOOKED} />
+                  </linearGradient>
+                  <linearGradient id="bar-collected" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#34d399" />
+                    <stop offset="100%" stopColor={COLLECTED} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid vertical={false} stroke="var(--color-slate-200)" strokeDasharray="3 4" />
+                <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'var(--color-slate-500)' }} tickLine={false} axisLine={false} />
+                <YAxis
+                  tickFormatter={(v: number) => compactINR(v).replace('₹', '')}
+                  tick={{ fontSize: 11, fill: 'var(--color-slate-500)' }}
+                  tickLine={false}
+                  axisLine={false}
+                  width={64}
+                />
+                <Tooltip
+                  formatter={(v) => formatINR(Number(v), { decimals: false })}
+                  cursor={{ fill: 'var(--color-slate-100)', radius: 6 }}
+                  contentStyle={{ borderRadius: 10, borderColor: 'var(--color-border)', background: 'var(--color-surface)', color: 'var(--color-foreground)', fontSize: 12 }}
+                />
                 <Legend wrapperStyle={{ fontSize: 12 }} iconType="circle" iconSize={8} />
-                <Bar dataKey="booked" name="Booking value" fill={BOOKED} radius={[4, 4, 0, 0]} maxBarSize={16} />
-                <Bar dataKey="collected" name="Collected" fill={COLLECTED} radius={[4, 4, 0, 0]} maxBarSize={16} />
+                <Bar dataKey="booked" name="Booking value" fill="url(#bar-booked)" radius={[5, 5, 0, 0]} maxBarSize={18} animationDuration={1200} animationBegin={300} />
+                <Bar dataKey="collected" name="Collected" fill="url(#bar-collected)" radius={[5, 5, 0, 0]} maxBarSize={18} animationDuration={1200} animationBegin={500} />
               </BarChart>
             </ResponsiveContainer>
           </CardContent>
         </Card>
-        <Card className="flex flex-col">
+        <Card className="ui-enter flex flex-col" style={stagger(6, 80)}>
           <CardHeader>
             <CardTitle>Needs attention</CardTitle>
             <CardDescription>{open.length ? 'Things waiting for someone in your team.' : 'You are all caught up.'}</CardDescription>
           </CardHeader>
           <div className="flex-1 divide-y divide-slate-100">
-            {open.map((a) => (
-              <Link key={a.label} to={a.to} className="group flex items-center gap-3 px-5 py-3 hover:bg-slate-50">
-                <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-md', a.tone)}>
+            {open.map((a, i) => (
+              <Link key={a.label} to={a.to} className="ui-enter group flex items-center gap-3 px-5 py-3 transition hover:bg-slate-50" style={stagger(i + 8, 80)}>
+                <span
+                  className={cn('flex size-8 shrink-0 items-center justify-center rounded-md transition group-hover:scale-110', a.tone, a.icon === AlertTriangle && 'ui-pulse')}
+                >
                   <a.icon className="size-4" />
                 </span>
                 <span className="min-w-0 flex-1">
@@ -452,7 +584,7 @@ function Finance({ f, emis, onOpenEmis }: { f: FinanceDashboardDto; emis?: EmiDa
                   <span className="block truncate text-xs text-slate-600">{a.detail}</span>
                 </span>
                 <span className="tabular text-sm font-semibold text-slate-900">{a.value}</span>
-                <ChevronRight className="size-4 text-slate-300 group-hover:text-slate-500" />
+                <ChevronRight className="size-4 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-slate-500" />
               </Link>
             ))}
             {open.length === 0 && <p className="px-5 py-6 text-sm text-slate-600">No overdue money, payments to verify, refunds or commission waiting.</p>}
@@ -464,7 +596,7 @@ function Finance({ f, emis, onOpenEmis }: { f: FinanceDashboardDto; emis?: EmiDa
       </div>
 
       {/* EMIs due (preview – the EMIs tab has the full list) */}
-      <Card>
+      <Card className="ui-enter" style={stagger(8, 80)}>
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
           <div>
             <CardTitle>EMIs due</CardTitle>
@@ -535,8 +667,13 @@ function Finance({ f, emis, onOpenEmis }: { f: FinanceDashboardDto; emis?: EmiDa
             </Link>
           </CardHeader>
           <div className="divide-y divide-slate-100">
-            {f.recentPayments.map((t) => (
-              <Link key={t.id} to={`/bookings/${t.bookingId}`} className="flex items-center justify-between gap-3 px-5 py-3 text-sm hover:bg-slate-50">
+            {f.recentPayments.map((t, i) => (
+              <Link
+                key={t.id}
+                to={`/bookings/${t.bookingId}`}
+                className="ui-enter flex items-center justify-between gap-3 px-5 py-3 text-sm transition hover:bg-slate-50 hover:pl-6"
+                style={stagger(i + 9, 60)}
+              >
                 <PersonCell
                   name={t.customerName}
                   sub={`${t.transactionNumber} · ${formatDate(t.paymentDate)} · ${t.paymentMethod === 'UPI' ? 'UPI' : humanize(t.paymentMethod)}`}
@@ -558,8 +695,13 @@ function Finance({ f, emis, onOpenEmis }: { f: FinanceDashboardDto; emis?: EmiDa
             </Link>
           </CardHeader>
           <div className="divide-y divide-slate-100">
-            {f.recentBookings.map((b) => (
-              <Link key={b.id} to={`/bookings/${b.id}`} className="flex items-center justify-between gap-3 px-5 py-3 text-sm hover:bg-slate-50">
+            {f.recentBookings.map((b, i) => (
+              <Link
+                key={b.id}
+                to={`/bookings/${b.id}`}
+                className="ui-enter flex items-center justify-between gap-3 px-5 py-3 text-sm transition hover:bg-slate-50 hover:pl-6"
+                style={stagger(i + 9, 60)}
+              >
                 <PersonCell name={b.customer.fullName} sub={`${b.bookingNumber} · ${b.project.projectName} / ${b.property.propertyCode}`} />
                 <span className="flex shrink-0 items-center gap-3">
                   <span className="tabular font-semibold text-slate-900">{compactINR(b.agreedPrice)}</span>
@@ -582,7 +724,7 @@ function Inventory({ d }: { d: CompanyDashboardDto }) {
   const total = statuses.reduce((a, x) => a + x.n, 0);
   return (
     <div className="grid gap-6 lg:grid-cols-3">
-      <Card className="lg:col-span-2">
+      <Card className="ui-enter lg:col-span-2">
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
           <div>
             <CardTitle>Inventory</CardTitle>
@@ -596,7 +738,7 @@ function Inventory({ d }: { d: CompanyDashboardDto }) {
           </Link>
         </CardHeader>
         <CardContent className="space-y-3 border-b border-border">
-          <div className="flex h-2.5 overflow-hidden rounded-full bg-slate-100" role="img" aria-label="Properties by status">
+          <div className="ui-grow-x flex h-3 overflow-hidden rounded-full bg-slate-100" role="img" aria-label="Properties by status">
             {total > 0 && statuses.map(({ s, n }) => n > 0 && <div key={s} style={{ width: `${(n / total) * 100}%`, background: STATUS_COLORS[s] }} title={`${humanize(s)}: ${n}`} />)}
           </div>
           <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-600">

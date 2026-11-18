@@ -75,6 +75,154 @@ table,
   background: rgb(37 99 235 / 0.15);
 }
 
+/* ------------------------------------------------------------------ motion (dashboards)
+ * .ui-enter          fade + rise on mount; stagger with style="--d: 120ms"
+ * .ui-spark-*        sparkline draws itself
+ * .ui-grow-x         bar fills from the left
+ * .ui-ring           progress ring fills (set --pct and pathLength=100)
+ * .ui-aurora         slow drifting glow;  .ui-shimmer  light sweep across a banner
+ * .ui-pulse          soft pulsing halo for things that need attention
+ * Everything is switched off for people who ask their device for less motion. */
+@keyframes ui-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.ui-enter {
+  /* "backwards": hidden during the delay, and the transform is released afterwards so hover lifts still work. */
+  animation: ui-enter 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  animation-delay: var(--d, 0ms);
+}
+@keyframes ui-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.ui-spark-line {
+  stroke-dasharray: 1;
+  animation: ui-draw 1.4s cubic-bezier(0.4, 0, 0.2, 1) both;
+  animation-delay: calc(var(--d, 0ms) + 200ms);
+}
+@keyframes ui-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.ui-spark-fill {
+  animation: ui-fade 1s ease both;
+  animation-delay: calc(var(--d, 0ms) + 700ms);
+}
+@keyframes ui-pop {
+  0% {
+    transform: scale(0);
+  }
+  70% {
+    transform: scale(1.5);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.ui-spark-dot {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ui-pop 0.5s ease both;
+  animation-delay: calc(var(--d, 0ms) + 1400ms);
+}
+@keyframes ui-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.ui-grow-x {
+  transform-origin: left;
+  animation: ui-grow-x 1.1s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--d, 0ms) + 250ms);
+}
+@keyframes ui-ring {
+  from {
+    stroke-dashoffset: var(--pct, 0);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.ui-ring {
+  animation: ui-ring 1.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: 300ms;
+}
+@keyframes ui-aurora {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  33% {
+    transform: translate(30px, 20px) scale(1.12);
+  }
+  66% {
+    transform: translate(-20px, 10px) scale(0.95);
+  }
+}
+.ui-aurora {
+  animation: ui-aurora 16s ease-in-out infinite;
+}
+@keyframes ui-shimmer {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  60%,
+  100% {
+    transform: translateX(260%) skewX(-18deg);
+  }
+}
+.ui-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.07), transparent);
+  animation: ui-shimmer 7s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes ui-pulse {
+  0% {
+    box-shadow: 0 0 0 0 var(--pulse, rgb(220 38 38 / 0.45));
+  }
+  100% {
+    box-shadow: 0 0 0 9px rgb(0 0 0 / 0);
+  }
+}
+.ui-pulse {
+  animation: ui-pulse 1.8s ease-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-enter,
+  .ui-spark-line,
+  .ui-spark-fill,
+  .ui-spark-dot,
+  .ui-grow-x,
+  .ui-ring,
+  .ui-aurora,
+  .ui-pulse,
+  .ui-shimmer::after {
+    animation: none !important;
+  }
+}
+
 /* Phones: each table row becomes a card; cells show their column heading (data-label, set by <Table>). */
 @media (max-width: 640px) {
   .rt-table thead {

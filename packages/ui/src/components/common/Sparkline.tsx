@@ -20,9 +20,20 @@ export function Sparkline({ values, color = '#2563eb', className }: { values: nu
           <stop offset="100%" stopColor={color} stopOpacity="0" />
         </linearGradient>
       </defs>
-      <polygon points={`0,${h} ${line} ${w},${h}`} fill={`url(#${id})`} />
-      <polyline points={line} fill="none" stroke={color} strokeWidth="1.75" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={last[0]} cy={last[1]} r="2.2" fill={color} vectorEffect="non-scaling-stroke" />
+      {/* Draws itself on first show (styles.css: .ui-spark-*) */}
+      <polygon className="ui-spark-fill" points={`0,${h} ${line} ${w},${h}`} fill={`url(#${id})`} />
+      <polyline
+        className="ui-spark-line"
+        pathLength={1}
+        points={line}
+        fill="none"
+        stroke={color}
+        strokeWidth="1.75"
+        vectorEffect="non-scaling-stroke"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+      <circle className="ui-spark-dot" cx={last[0]} cy={last[1]} r="2.2" fill={color} vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }
