@@ -10,7 +10,7 @@ import { inAssignedProjects } from '../../shared/scope.js';
 import { parse } from '../../shared/validation.js';
 import { writeAudit } from '../audit-logs/audit.service.js';
 import { requireModule } from '../subscriptions/entitlements.js';
-import { layoutGrid } from './grid.js';
+import { layoutGrid, resetPositions } from './grid.js';
 
 const include = { project: { select: { projectName: true } }, _count: { select: { properties: true } } } as const;
 type Row = Prisma.LayoutGetPayload<{ include: typeof include }>;
@@ -85,6 +85,12 @@ layoutsRouter.get('/:id', requirePermission('inventory:read'), async (req: Reque
 layoutsRouter.get('/:id/grid', requirePermission('inventory:read'), async (req: Request, res: Response) => {
   const { id } = parse(uuidParamSchema, req.params);
   res.json(await layoutGrid(req, companyOf(req).id, id));
+});
+
+/** Clears all manual plot positions – plots go back to plot-number order. */
+layoutsRouter.post('/:id/grid/reset', requirePermission('inventory:manage'), async (req: Request, res: Response) => {
+  const { id } = parse(uuidParamSchema, req.params);
+  res.json(await resetPositions(req, companyOf(req).id, id));
 });
 
 layoutsRouter.patch('/:id', requirePermission('inventory:manage'), async (req: Request, res: Response) => {

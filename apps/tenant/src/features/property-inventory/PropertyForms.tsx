@@ -11,6 +11,7 @@ import {
   humanize,
   propertySchema,
   type AreaUnit,
+  type BuildingDto,
   type LayoutDto,
   type Paginated,
   type ProjectDto,
@@ -41,7 +42,12 @@ export function useProjectsAndLayouts(projectId?: string) {
     queryFn: () => api.get<{ data: LayoutDto[] }>(`/layouts?projectId=${projectId}&pageSize=100`),
     enabled: !!projectId,
   });
-  return { projects: projects.data?.data ?? [], layouts: layouts.data?.data ?? [] };
+  const buildings = useQuery({
+    queryKey: ['buildings', projectId],
+    queryFn: () => api.get<{ data: BuildingDto[] }>(`/buildings?projectId=${projectId}&pageSize=100`),
+    enabled: !!projectId,
+  });
+  return { projects: projects.data?.data ?? [], layouts: layouts.data?.data ?? [], buildings: buildings.data?.data ?? [] };
 }
 
 type In = z.input<typeof propertySchema>;
@@ -77,6 +83,7 @@ export function PropertyFormDialog({
       ? {
           projectId: property.projectId,
           layoutId: property.layoutId,
+          buildingId: property.buildingId,
           propertyCode: property.propertyCode,
           propertyType: property.propertyType,
           plotNumber: property.plotNumber ?? '',
@@ -104,11 +111,11 @@ export function PropertyFormDialog({
           rateUnit: 'SQFT',
         },
   });
-  const [projectId, type, area, areaUnit, rate, rateUnit] = useWatch({
+  const [projectId, type, area, areaUnit, rate, rateUnit, buildingId] = useWatch({
     control: form.control,
-    name: ['projectId', 'propertyType', 'area', 'areaUnit', 'ratePerUnit', 'rateUnit'],
+    name: ['projectId', 'propertyType', 'area', 'areaUnit', 'ratePerUnit', 'rateUnit', 'buildingId'],
   });
-  const { projects, layouts } = useProjectsAndLayouts(projectId || undefined);
+  const { projects, layouts, buildings } = useProjectsAndLayouts(projectId || undefined);
   const est = estimate(area, areaUnit, rate, rateUnit);
 
   const m = useCrudMutation(
@@ -193,9 +200,23 @@ export function PropertyFormDialog({
         )}
         {(isFlat || isCommercial) && (
           <>
-            <FormField label="Tower / building / block" error={e.block?.message}>
-              <Input {...form.register('block')} />
-            </FormField>
+            {buildings.length > 0 && (
+              <FormField label="Building" error={e.buildingId?.message}>
+                <Select {...form.register('buildingId', { setValueAs: (v) => v || null })}>
+                  <option value="">No building</option>
+                  {buildings.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+            )}
+            {!buildingId && (
+              <FormField label="Tower / block" error={e.block?.message} hint={buildings.length ? 'Only if it is not one of the buildings.' : undefined}>
+                <Input {...form.register('block')} />
+              </FormField>
+            )}
             <FormField label="Floor" error={e.floorNumber?.message}>
               <Input type="number" {...form.register('floorNumber', { setValueAs: (v) => (v === '' || v === null ? null : Number(v)) })} />
             </FormField>

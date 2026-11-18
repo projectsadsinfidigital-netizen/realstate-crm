@@ -219,6 +219,7 @@ export interface PropertyDto {
   projectName: string;
   layoutId: string | null;
   layoutName: string | null;
+  buildingId: string | null;
   propertyCode: string;
   propertyType: PropertyType;
   plotNumber: string | null;

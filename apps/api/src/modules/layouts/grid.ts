@@ -77,6 +77,20 @@ export async function layoutGrid(req: Request, companyId: string, layoutId: stri
   });
 }
 
+/** Puts every plot of the layout back into automatic plot-number order (clears manual positions). */
+export async function resetPositions(req: Request, companyId: string, layoutId: string) {
+  return db.tenant(companyId, async (tx) => {
+    const layout = await tx.layout.findFirst({ where: { id: layoutId, companyId } });
+    if (!layout) throw notFound('Layout');
+    const res = await tx.property.updateMany({
+      where: { companyId, layoutId, OR: [{ layoutRow: { not: null } }, { layoutCol: { not: null } }] },
+      data: { layoutRow: null, layoutCol: null },
+    });
+    await writeAudit(tx, req, { companyId, action: 'LAYOUT_GRID_RESET', entityType: 'Layout', entityId: layoutId, metadata: { plotsReset: res.count } });
+    return { reset: res.count };
+  });
+}
+
 /** Moves a plot to a cell (or back to automatic placement with nulls). */
 export async function setPosition(req: Request, companyId: string, propertyId: string, row: number | null, col: number | null) {
   if ((row === null) !== (col === null)) throw badRequest('Give both row and column, or neither.');

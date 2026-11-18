@@ -30,9 +30,16 @@ function roleLabel(me: NonNullable<ReturnType<typeof useAuth>['me']>) {
   return me.roles.map((r) => r.name).join(', ') || (me.memberKind ? KIND_LABEL[me.memberKind] : '');
 }
 
+/** Pages that live under another menu item (e.g. a layout's plot grid belongs to Projects). */
+const PATH_ALIASES: Record<string, string> = { '/layouts': '/projects' };
+/** Last URL segment → page name; anything else under a menu item is "Details". */
+const SUB_PAGES: Record<string, string> = { new: 'New', grid: 'Plot grid', statement: 'Statement' };
+
 /** "Section / Page" for the current URL, from the navigation itself (detail pages add "Details"). */
 function useBreadcrumb(sections: NavSection[]) {
-  const { pathname } = useLocation();
+  const location = useLocation();
+  const alias = Object.keys(PATH_ALIASES).find((p) => location.pathname.startsWith(`${p}/`));
+  const pathname = alias ? location.pathname.replace(alias, PATH_ALIASES[alias]!) : location.pathname;
   let best: { section: string | null; item: NavItem } | null = null;
   for (const s of sections) {
     for (const item of s.items) {
@@ -42,7 +49,7 @@ function useBreadcrumb(sections: NavSection[]) {
   }
   if (!best) return { crumbs: [] as string[], icon: null };
   const crumbs = [best.section !== best.item.label ? best.section : null, best.item.label].filter((x): x is string => !!x);
-  if (pathname !== best.item.to && best.item.to !== '/') crumbs.push('Details');
+  if (pathname !== best.item.to && best.item.to !== '/') crumbs.push(SUB_PAGES[pathname.split('/').pop() ?? ''] ?? 'Details');
   return { crumbs, icon: best.item.icon };
 }
 

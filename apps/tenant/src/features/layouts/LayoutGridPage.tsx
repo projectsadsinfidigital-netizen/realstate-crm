@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Check, MousePointerClick, Pencil, RotateCcw } from 'lucide-react';
+import { ArrowLeft, Check, ListOrdered, MousePointerClick, Pencil, RotateCcw } from 'lucide-react';
+import { ConfirmDialog } from '@rems/ui/components/common/feedback';
 import type { LayoutGridDto } from '@rems/shared-types';
 import { ErrorState, LoadingSkeleton, PageHeader, StatusBadge } from '@rems/ui/components/common';
 import { Button } from '@rems/ui/components/ui/button';
@@ -32,12 +33,19 @@ export function LayoutGridPage() {
     success: 'Grid width updated.',
     invalidate: [['layout-grid', id]],
   });
+  const [resetting, setResetting] = useState(false);
+  const reset = useCrudMutation(() => api.post(`/layouts/${id}/grid/reset`, {}), {
+    success: 'Plots are back in plot-number order.',
+    invalidate: [['layout-grid', id]],
+    onSuccess: () => (setResetting(false), setSelected(null)),
+  });
 
   if (q.isLoading) return <LoadingSkeleton rows={8} />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   const g = q.data!;
   const manage = can('inventory:manage') && !readOnly;
   const current = selected ? (g.plots.find((p) => p.id === selected.id) ?? null) : null;
+  const manual = g.plots.filter((p) => p.placed).length;
 
   return (
     <>
@@ -46,21 +54,38 @@ export function LayoutGridPage() {
       </Link>
       <PageHeader
         title={`${g.layout.layoutName} · plot grid`}
-        description={`${g.plots.length} plots · ${g.layout.gridColumns} per row. Plots without a fixed position are placed automatically by plot number.`}
+        description={`${g.plots.length} plots · ${g.layout.gridColumns} per row · laid out in plot-number order${manual ? ` (${manual} moved by hand)` : ''}.`}
         actions={
-          manage &&
-          (editing ? (
-            <Button onClick={() => (setEditing(false), setSelected(null))}>
-              <Check /> Done
-            </Button>
-          ) : (
-            <Button variant="outline" onClick={() => (setEditing(true), setSelected(null))}>
-              <Pencil /> Edit positions
-            </Button>
-          ))
+          manage && (
+            <>
+              {manual > 0 && (
+                <Button variant="outline" onClick={() => setResetting(true)}>
+                  <ListOrdered /> Reset to plot-number order
+                </Button>
+              )}
+              {editing ? (
+                <Button onClick={() => (setEditing(false), setSelected(null))}>
+                  <Check /> Done
+                </Button>
+              ) : (
+                <Button variant="outline" onClick={() => (setEditing(true), setSelected(null))}>
+                  <Pencil /> Edit positions
+                </Button>
+              )}
+            </>
+          )
         }
       />
-      <div className="grid gap-6 xl:grid-cols-[1fr_300px]">
+      <ConfirmDialog
+        open={resetting}
+        title="Reset plot positions?"
+        message={`${manual} plot${manual === 1 ? ' was' : 's were'} moved by hand. All plots will be laid out again in plot-number order, ${g.layout.gridColumns} per row. Plot details and bookings are not affected.`}
+        confirmLabel="Reset positions"
+        pending={reset.isPending}
+        onConfirm={() => reset.mutate(undefined)}
+        onClose={() => setResetting(false)}
+      />
+      <div className="grid gap-6 xl:grid-cols-[1fr_270px]">
         <Card className="min-w-0 p-4">
           {g.plots.length === 0 ? (
             <p className="py-10 text-center text-sm text-muted-foreground">

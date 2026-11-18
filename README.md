@@ -216,6 +216,7 @@ client/, shared/    legacy browser-only prototype – not used by the new app
 * [Roles and access](docs/roles-and-access.md)
 * [Package limits](docs/package-limits.md)
 * [Installment reminders](docs/reminders.md)
+* [Buildings, expenses and reports](docs/buildings-expenses-reports.md)
 * [Tenant isolation](docs/tenant-isolation.md)
 * [Database](docs/database.md)
 * [API](docs/api.md)
@@ -246,4 +247,5 @@ client/, shared/    legacy browser-only prototype – not used by the new app
 * **Reminders & dashboard** – automatic installment reminders (email + portal, log, settings, manual send); dashboard with collections, overdue, items needing attention and EMIs due. See [reminders](docs/reminders.md).
 * **Company lifecycle** – Super Admin can delete (archive) and restore companies with all data kept; owners can request closure, which the Super Admin approves or rejects.
 * **Security hardening** – sign-in cooldown and clear rate-limit messages, optional CAPTCHA, LIKE-wildcard escaping in search, dedicated security test suite.
-* **Next:** Phase D – public site with Razorpay pay-first sign-up.
+* **Phase F** buildings, expenses & reports – towers/blocks with floors and a floor-by-floor unit view, bulk unit creation; expenses with receipts and void-with-reason; Reports page (sales, collections, dues ageing, inventory, brokers, expenses, project cash) with Excel export. See [buildings, expenses and reports](docs/buildings-expenses-reports.md).
+* **Next:** Phase G (Super Admin completion), Phase D (Razorpay pay-first sign-up), UI enhancements, Phase H (hardening & deployment).

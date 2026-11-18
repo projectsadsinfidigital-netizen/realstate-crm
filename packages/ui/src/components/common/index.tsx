@@ -45,6 +45,9 @@ const STATUS_TONES: Record<string, 'green' | 'amber' | 'red' | 'blue' | 'neutral
   APPROVED: 'green',
   PAYABLE: 'blue',
   PENDING_APPROVAL: 'amber',
+  // expenses
+  RECORDED: 'green',
+  VOID: 'neutral',
   // commission kinds
   DIRECT: 'blue',
   UPLINE: 'blue',

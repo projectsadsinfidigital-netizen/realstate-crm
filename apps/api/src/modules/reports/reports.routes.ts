@@ -12,7 +12,9 @@ import { emiDashboard } from './emi-dashboard.js';
 import { db, type Tx } from '../../shared/db.js';
 import { dec } from '../../shared/counters.js';
 import { parse } from '../../shared/validation.js';
-import { propertyListQuerySchema } from '@rems/shared-types';
+import { propertyListQuerySchema, reportQuerySchema } from '@rems/shared-types';
+import { AppError } from '../../shared/errors.js';
+import { reportsSummary } from './summary.js';
 import { propertiesCsv, listProperties } from '../properties/properties.service.js';
 import { requireModule } from '../subscriptions/entitlements.js';
 
@@ -113,6 +115,19 @@ reportsRouter.get('/dashboard', requirePermission('dashboard:view'), async (req:
 /** EMI (installment) collections: due today / this week / overdue, this month's rate, next 14 days, worklist. */
 reportsRouter.get('/emis', requirePermission('installments:read'), async (req: Request, res: Response) => {
   res.json(await emiDashboard(companyOf(req).id));
+});
+
+/**
+ * Reports page: ?from=YYYY-MM-DD&to=YYYY-MM-DD&projectId=… (default: last 12 months).
+ * Operational sections need reports:read, money sections reports:financial (expenses also expenses:read).
+ */
+reportsRouter.get('/summary', requireModule('reports'), async (req: Request, res: Response) => {
+  const p = actorOf(req).permissions;
+  const operational = p.has('reports:read');
+  const financial = p.has('reports:financial');
+  if (!operational && !financial) throw new AppError(403, 'FORBIDDEN', 'You do not have permission to view reports.');
+  const q = parse(reportQuerySchema, req.query);
+  res.json(await reportsSummary(companyOf(req).id, q, { operational, financial, expenses: p.has('expenses:read') }));
 });
 
 reportsRouter.get('/inventory', requirePermission('reports:read'), requireModule('reports'), async (req: Request, res: Response) => {

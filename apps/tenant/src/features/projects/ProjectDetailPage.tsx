@@ -13,6 +13,7 @@ import { Button } from '@rems/ui/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, Input, Table, Td, Th } from '@rems/ui/components/ui/primitives';
 import { Dialog, FormField, Select } from '@rems/ui/components/ui/form';
 import { DocumentsPanel } from '@/features/documents/DocumentsPanel';
+import { BuildingsPanel } from '@/features/buildings/Buildings';
 import { useAuth } from '@rems/ui/auth/AuthProvider';
 import { useCrudMutation } from '@rems/ui/hooks/useCrudMutation';
 import { compactINR } from '@rems/utils/format';
@@ -143,6 +144,7 @@ export function ProjectDetailPage() {
               <p className="px-5 py-6 text-sm text-muted-foreground">No layouts. Plotted developments usually have one per phase.</p>
             )}
           </Card>
+          {can('inventory:read') && <BuildingsPanel project={p} />}
           <DocumentsPanel entityType="project" entityId={p.id} />
         </div>
         <div className="space-y-6">

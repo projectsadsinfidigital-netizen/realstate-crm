@@ -68,7 +68,10 @@ const schema = z
     AUTH_CACHE_TTL_MS: z.coerce.number().int().min(0).default(30_000),
     /** Database pool: max connections and how long idle connections are kept (avoids slow reconnects). */
     DB_POOL_MAX: z.coerce.number().int().min(1).default(10),
-    DB_IDLE_TIMEOUT_MS: z.coerce.number().int().min(1000).default(300_000),
+    DB_IDLE_TIMEOUT_MS: z.coerce.number().int().min(1000).default(120_000),
+    /** Max wait to open/get a database connection, and max time for one query (dead connections fail fast). */
+    DB_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(1000).default(10_000),
+    DB_QUERY_TIMEOUT_MS: z.coerce.number().int().min(1000).default(25_000),
     DB_TX_MAX_WAIT_MS: z.coerce.number().int().min(1000).default(15_000),
     DB_TX_TIMEOUT_MS: z.coerce.number().int().min(1000).default(30_000),
   })

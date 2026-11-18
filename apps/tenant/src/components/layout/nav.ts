@@ -1,7 +1,9 @@
 import {
   ArrowRightLeft,
   Banknote,
+  BarChart3,
   Building,
+  Building2,
   CalendarClock,
   ClipboardList,
   CreditCard,
@@ -11,6 +13,7 @@ import {
   LandPlot,
   LayoutDashboard,
   Network,
+  Receipt,
   ScrollText,
   ShieldCheck,
   SlidersHorizontal,
@@ -30,6 +33,7 @@ export const COMPANY_NAV: NavSection[] = [
     items: [
       { to: '/projects', label: 'Projects', icon: FolderKanban, anyOf: ['projects:read'] },
       { to: '/inventory', label: 'Properties', icon: LandPlot, anyOf: ['inventory:read'] },
+      { to: '/buildings', label: 'Buildings', icon: Building2, anyOf: ['inventory:read'] },
     ],
   },
   {
@@ -57,6 +61,13 @@ export const COMPANY_NAV: NavSection[] = [
       { to: '/payouts', label: 'Payouts', icon: Banknote, anyOf: ['commissions:read'] },
       { to: '/promotions', label: 'Promotions', icon: TrendingUp, anyOf: ['brokers:read'] },
       { to: '/commission-setup', label: 'Commission rules', icon: SlidersHorizontal, anyOf: ['commissions:configure'] },
+    ],
+  },
+  {
+    title: 'Accounts',
+    items: [
+      { to: '/expenses', label: 'Expenses', icon: Receipt, anyOf: ['expenses:read'] },
+      { to: '/reports', label: 'Reports', icon: BarChart3, anyOf: ['reports:read', 'reports:financial'] },
     ],
   },
   {

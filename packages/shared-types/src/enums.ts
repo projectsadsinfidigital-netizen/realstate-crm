@@ -76,6 +76,7 @@ export const PLAN_MODULES = [
   'payments',
   'brokers',
   'commissions',
+  'expenses',
   'reports',
 ] as const;
 export type PlanModule = (typeof PLAN_MODULES)[number];

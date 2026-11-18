@@ -24,11 +24,19 @@ export type Tx = Prisma.TransactionClient;
 type AccessMode = 'tenant' | 'platform' | 'system';
 
 // Keep connections open: opening a new one to a remote pooler costs several round trips (~2 s).
+// But never trust an old connection blindly – the pooler, a Wi-Fi change or laptop sleep can drop
+// it silently, and requests then hang for minutes:
+//  - TCP keep-alive probes start after 10 s idle (OS default on Windows is 2 hours)
+//  - waiting for a free connection and each query are time-limited, so a dead socket fails fast
+//    (the request errors once, the broken connection is discarded and the next request reconnects)
 const adapter = new PrismaPg({
   connectionString: env.DATABASE_URL,
   max: env.DB_POOL_MAX,
   idleTimeoutMillis: env.DB_IDLE_TIMEOUT_MS,
   keepAlive: true,
+  keepAliveInitialDelayMillis: 10_000,
+  connectionTimeoutMillis: env.DB_CONNECT_TIMEOUT_MS,
+  query_timeout: env.DB_QUERY_TIMEOUT_MS,
 });
 
 /** Owner connection. Do not import outside this file – use `db.*`. */

@@ -36,7 +36,7 @@ const FK: Record<DocumentEntityType, 'projectId' | 'layoutId' | 'propertyId' | '
   property: 'propertyId',
   customer: 'customerId',
 };
-const EXT: Record<string, string> = {
+export const EXT: Record<string, string> = {
   'application/pdf': '.pdf',
   'image/jpeg': '.jpg',
   'image/png': '.png',

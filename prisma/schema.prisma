@@ -304,6 +304,8 @@ model Company {
   updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   closureRequests CompanyClosureRequest[]
+  buildings      Building[]
+  expenses       Expense[]
   domains        Domain[]
   users          User[]
   roles          Role[]
@@ -390,6 +392,7 @@ model User {
   brokerProfile BrokerProfile?
   limitOverrides TenantLimitOverride[] @relation("LimitOverrideSetBy")
   closureRequests CompanyClosureRequest[]
+  expensesCreated Expense[] @relation("ExpenseCreatedBy")
 
   // Platform users (company_id IS NULL) get partial unique indexes in the RLS migration.
   @@unique([companyId, authUserId])
@@ -774,6 +777,7 @@ model File {
   uploadedBy User?      @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
   layouts    Layout[]
   documents  Document[]
+  expenses   Expense[]
 
   @@unique([bucket, objectKey])
   @@unique([id, companyId])
@@ -825,6 +829,8 @@ model Project {
 
   company    Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
   layouts    Layout[]
+  buildings  Building[]
+  expenses   Expense[]
   properties Property[]
   documents  Document[]
   brokers    BrokerProject[]
@@ -872,8 +878,10 @@ model Property {
   plotNumber      String?        @map("plot_number")
   /// Flat / shop / office number.
   unitNumber      String?        @map("unit_number")
-  /// Tower, building or block.
+  /// Tower, building or block (free text; kept in sync with the building name when buildingId is set).
   block           String?
+  /// The tower / block this unit is in (flats, shops, offices).
+  buildingId      String?        @map("building_id") @db.Uuid
   floorNumber     Int?           @map("floor_number")
   area            Decimal        @db.Decimal(14, 4)
   areaUnit        AreaUnit       @map("area_unit")
@@ -899,6 +907,7 @@ model Property {
   company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
   project Project @relation(fields: [projectId, companyId], references: [id, companyId], onDelete: Restrict)
   layout  Layout? @relation(fields: [layoutId, companyId], references: [id, companyId], onDelete: Restrict)
+  building Building? @relation(fields: [buildingId, companyId], references: [id, companyId], onDelete: Restrict)
 
   ownerships OwnershipRecord[]
   transfers  OwnershipTransfer[]
@@ -909,7 +918,68 @@ model Property {
   @@unique([id, companyId])
   @@index([companyId, projectId, status])
   @@index([companyId, layoutId])
+  @@index([companyId, buildingId])
   @@map("properties")
+}
+
+/// A tower / block / building inside a project. Units (properties) sit on its floors.
+/// Floors run from -basements … floorsAboveGround (0 = ground).
+model Building {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId         String    @map("company_id") @db.Uuid
+  projectId         String    @map("project_id") @db.Uuid
+  name              String
+  code              String
+  floorsAboveGround Int       @map("floors_above_ground")
+  basements         Int       @default(0)
+  description       String?
+  archivedAt        DateTime? @map("archived_at") @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company    Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  project    Project    @relation(fields: [projectId, companyId], references: [id, companyId], onDelete: Restrict)
+  properties Property[]
+
+  @@unique([companyId, projectId, code])
+  @@unique([id, companyId])
+  @@index([companyId, projectId])
+  @@map("buildings")
+}
+
+/// Money spent by the company (optionally on a project). Never deleted – a wrong entry is voided with a reason.
+model Expense {
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId       String        @map("company_id") @db.Uuid
+  expenseNumber   String        @map("expense_number")
+  projectId       String?       @map("project_id") @db.Uuid
+  /// See EXPENSE_CATEGORIES in shared-types (checked in the database).
+  category        String
+  expenseDate     DateTime      @map("expense_date") @db.Date
+  amount          Decimal       @db.Decimal(16, 2)
+  paymentMethod   PaymentMethod @map("payment_method")
+  paidTo          String        @map("paid_to")
+  referenceNumber String?       @map("reference_number")
+  description     String?
+  receiptFileId   String?       @map("receipt_file_id") @db.Uuid
+  /// RECORDED | VOID
+  status          String        @default("RECORDED")
+  voidReason      String?       @map("void_reason")
+  voidedAt        DateTime?     @map("voided_at") @db.Timestamptz(6)
+  voidedById      String?       @map("voided_by_id") @db.Uuid
+  createdById     String?       @map("created_by_id") @db.Uuid
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  project     Project? @relation(fields: [projectId, companyId], references: [id, companyId], onDelete: Restrict)
+  receiptFile File?    @relation(fields: [receiptFileId, companyId], references: [id, companyId], onDelete: Restrict)
+  createdBy   User?    @relation("ExpenseCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([companyId, expenseNumber])
+  @@index([companyId, expenseDate(sort: Desc)])
+  @@index([companyId, projectId])
+  @@map("expenses")
 }
 
 /// A property purchaser (or registered prospective purchaser). This is not a sales lead.

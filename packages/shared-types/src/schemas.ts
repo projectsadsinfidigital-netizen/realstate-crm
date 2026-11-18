@@ -310,6 +310,8 @@ export const layoutListQuerySchema = paginationQuerySchema.extend({ projectId: z
 const propertyBase = z.object({
   projectId: z.uuid(),
   layoutId: z.uuid().nullable().optional(),
+  /** Tower / block the unit is in. */
+  buildingId: z.uuid().nullable().optional(),
   propertyCode: z
     .string()
     .trim()
@@ -366,6 +368,7 @@ export const propertyStatusSchema = z.object({
 export const propertyListQuerySchema = paginationQuerySchema.extend({
   projectId: z.uuid().optional(),
   layoutId: z.uuid().optional(),
+  buildingId: z.uuid().optional(),
   propertyType: z.enum(PROPERTY_TYPES).optional(),
   status: z.enum(PROPERTY_STATUSES).optional(),
   minPrice: moneySchema.optional(),

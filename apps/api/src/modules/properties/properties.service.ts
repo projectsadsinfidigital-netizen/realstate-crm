@@ -38,6 +38,7 @@ export function toPropertyDto(p: Row): PropertyDto {
     projectName: p.project.projectName,
     layoutId: p.layoutId,
     layoutName: p.layout?.layoutName ?? null,
+    buildingId: p.buildingId,
     propertyCode: p.propertyCode,
     propertyType: p.propertyType,
     plotNumber: p.plotNumber,
@@ -86,6 +87,17 @@ async function checkProjectAndLayout(tx: Tx, companyId: string, projectId: strin
   }
 }
 
+/** Returns the building's name (used as the unit's block) after checking it belongs to the project. */
+async function checkBuilding(tx: Tx, companyId: string, projectId: string, buildingId: string, floor: number | null | undefined) {
+  const b = await tx.building.findFirst({ where: { id: buildingId, companyId } });
+  if (!b || b.projectId !== projectId) throw badRequest('The building does not belong to this project.');
+  if (b.archivedAt) throw new AppError(409, 'ARCHIVED', 'The building is archived.');
+  if (floor !== null && floor !== undefined && (floor > b.floorsAboveGround || floor < -b.basements)) {
+    throw badRequest(`Floor ${floor} is outside this building (−${b.basements} to ${b.floorsAboveGround}).`);
+  }
+  return b.name;
+}
+
 /** Turns a unique-violation into a friendly 409 (property code or plot number). */
 async function guardUnique<T>(fn: () => Promise<T>): Promise<T> {
   try {
@@ -104,6 +116,7 @@ function buildWhere(companyId: string, q: z.infer<typeof propertyListQuerySchema
     ...inAssignedProjects(),
     ...(q.projectId ? { projectId: q.projectId } : {}),
     ...(q.layoutId ? { layoutId: q.layoutId } : {}),
+    ...(q.buildingId ? { buildingId: q.buildingId } : {}),
     ...(q.propertyType ? { propertyType: q.propertyType } : {}),
     ...(q.status ? { status: q.status } : {}),
     ...(q.minPrice || q.maxPrice
@@ -184,11 +197,14 @@ export async function createProperty(req: Request, companyId: string, input: Pro
     db.tenant(companyId, async (tx) => {
       await assertWithinLimit(tx, companyId, 'properties');
       await checkProjectAndLayout(tx, companyId, input.projectId, input.layoutId);
+      const block = input.buildingId ? await checkBuilding(tx, companyId, input.projectId, input.buildingId, input.floorNumber) : input.block;
       const p = await tx.property.create({
         data: {
           ...input,
+          block,
           companyId,
           layoutId: input.layoutId ?? null,
+          buildingId: input.buildingId ?? null,
           rateUnit,
           area: new Prisma.Decimal(input.area),
           ratePerUnit: new Prisma.Decimal(input.ratePerUnit),
@@ -259,6 +275,10 @@ export async function updateProperty(req: Request, companyId: string, id: string
         throw new AppError(409, 'PRICE_LOCKED', `The price cannot change while the property is ${before.status.toLowerCase()}.`);
       }
       if (input.layoutId !== undefined) await checkProjectAndLayout(tx, companyId, before.projectId, input.layoutId);
+      const buildingId = input.buildingId !== undefined ? input.buildingId : before.buildingId;
+      if (buildingId && (input.buildingId !== undefined || input.floorNumber !== undefined)) {
+        input = { ...input, block: await checkBuilding(tx, companyId, before.projectId, buildingId, input.floorNumber !== undefined ? input.floorNumber : before.floorNumber) };
+      }
       const type = input.propertyType ?? before.propertyType;
       requireIdentifier(
         type,
