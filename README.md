@@ -217,6 +217,7 @@ client/, shared/    legacy browser-only prototype – not used by the new app
 * [Package limits](docs/package-limits.md)
 * [Installment reminders](docs/reminders.md)
 * [Buildings, expenses and reports](docs/buildings-expenses-reports.md)
+* [Super Admin tools](docs/super-admin.md)
 * [Tenant isolation](docs/tenant-isolation.md)
 * [Database](docs/database.md)
 * [API](docs/api.md)
@@ -248,4 +249,5 @@ client/, shared/    legacy browser-only prototype – not used by the new app
 * **Company lifecycle** – Super Admin can delete (archive) and restore companies with all data kept; owners can request closure, which the Super Admin approves or rejects.
 * **Security hardening** – sign-in cooldown and clear rate-limit messages, optional CAPTCHA, LIKE-wildcard escaping in search, dedicated security test suite.
 * **Phase F** buildings, expenses & reports – towers/blocks with floors and a floor-by-floor unit view, bulk unit creation; expenses with receipts and void-with-reason; Reports page (sales, collections, dues ageing, inventory, brokers, expenses, project cash) with Excel export. See [buildings, expenses and reports](docs/buildings-expenses-reports.md).
-* **Next:** Phase G (Super Admin completion), Phase D (Razorpay pay-first sign-up), UI enhancements, Phase H (hardening & deployment).
+* **Phase G** Super Admin completion – change company addresses (old address kept reserved), reserved-address list, extend subscriptions, change plan / billing cycle, temporary extra capacity (limits with an end date), platform reports (revenue, growth, plan mix, MRR, top companies). See [Super Admin tools](docs/super-admin.md).
+* **Next:** Phase D (Razorpay pay-first sign-up), UI enhancements, Phase H (hardening & deployment).

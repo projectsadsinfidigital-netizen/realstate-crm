@@ -304,6 +304,7 @@ model Company {
   updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   closureRequests CompanyClosureRequest[]
+  previousSubdomains ReservedSubdomain[]
   buildings      Building[]
   expenses       Expense[]
   domains        Domain[]
@@ -548,12 +549,30 @@ model TenantLimitOverride {
   reason    String
   setById   String?  @map("set_by_id") @db.Uuid
   setAt     DateTime @default(now()) @map("set_at") @db.Timestamptz(6)
+  /// Temporary capacity: the override stops applying at this moment (null = permanent).
+  expiresAt DateTime? @map("expires_at") @db.Timestamptz(6)
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
   setBy   User?   @relation("LimitOverrideSetBy", fields: [setById], references: [id], onDelete: SetNull)
 
   @@id([companyId, limitKey])
   @@map("tenant_limit_overrides")
+}
+
+/// An address (<label>.yourdomain.com) no company may use: platform names added by the Super Admin,
+/// and previous addresses of companies whose address was changed. Built-in names live in code.
+model ReservedSubdomain {
+  label           String   @id
+  reason          String
+  /// Set when this was a company's previous address.
+  companyId       String?  @map("company_id") @db.Uuid
+  reservedByEmail String?  @map("reserved_by_email")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company Company? @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@index([companyId])
+  @@map("reserved_subdomains")
 }
 
 /// A module or capability switched on/off for a plan (e.g. "brokers", "reports").

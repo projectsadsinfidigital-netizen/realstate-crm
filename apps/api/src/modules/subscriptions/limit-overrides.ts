@@ -7,7 +7,9 @@
 import type { Request } from 'express';
 import type { LimitOverrideInput } from '@rems/shared-types';
 import type { Tx } from '../../shared/db.js';
-import { AppError, notFound } from '../../shared/errors.js';
+import { AppError, badRequest, notFound } from '../../shared/errors.js';
+
+const DAY = 86_400_000;
 import { writeAudit } from '../audit-logs/audit.service.js';
 import { effectiveLimits } from './entitlements.js';
 
@@ -16,14 +18,21 @@ export async function changeLimitOverride(req: Request, tx: Tx, companyId: strin
   const before = await effectiveLimits(tx, companyId);
   const existing = before.overrides[input.key];
 
+  // "until" = last day the temporary limit applies (India time); it stops at the next midnight IST.
+  let expiresAt: Date | null = null;
+  if (input.action === 'SET' && input.until) {
+    expiresAt = new Date(new Date(`${input.until}T00:00:00+05:30`).getTime() + DAY);
+    if (expiresAt <= new Date()) throw badRequest('The end date must be today or later.');
+  }
+
   if (input.action === 'CLEAR') {
     if (!existing) throw new AppError(409, 'NO_CHANGE', 'This limit has no override.');
     await tx.tenantLimitOverride.delete({ where: { companyId_limitKey: { companyId, limitKey: input.key } } });
   } else {
     await tx.tenantLimitOverride.upsert({
       where: { companyId_limitKey: { companyId, limitKey: input.key } },
-      create: { companyId, limitKey: input.key, maxValue: input.max, reason: input.reason, setById: req.actor?.userId ?? null },
-      update: { maxValue: input.max, reason: input.reason, setById: req.actor?.userId ?? null, setAt: new Date() },
+      create: { companyId, limitKey: input.key, maxValue: input.max, reason: input.reason, setById: req.actor?.userId ?? null, expiresAt },
+      update: { maxValue: input.max, reason: input.reason, setById: req.actor?.userId ?? null, setAt: new Date(), expiresAt },
     });
   }
 
@@ -38,6 +47,7 @@ export async function changeLimitOverride(req: Request, tx: Tx, companyId: strin
       planValue: before.planLimits[input.key],
       from: before.limits[input.key],
       to: input.action === 'SET' ? input.max : before.planLimits[input.key],
+      until: input.action === 'SET' ? (input.until ?? null) : null,
       reason: input.reason,
     },
   });

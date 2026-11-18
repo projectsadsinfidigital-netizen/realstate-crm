@@ -68,7 +68,11 @@ async function usedFor(tx: Tx, companyId: string, key: LimitKey): Promise<number
 export async function effectiveLimits(tx: Tx, companyId: string) {
   const [plan, overrides] = await Promise.all([
     currentPlan(tx, companyId),
-    tx.tenantLimitOverride.findMany({ where: { companyId }, include: { setBy: { select: { email: true } } } }),
+    // Temporary overrides stop applying once they expire (the plan value is used again).
+    tx.tenantLimitOverride.findMany({
+      where: { companyId, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+      include: { setBy: { select: { email: true } } },
+    }),
   ]);
   const planLimits = plan ? planLimitsOf(plan.limits) : { ...UNLIMITED };
   const limits: Limits = { ...planLimits };
@@ -77,7 +81,14 @@ export async function effectiveLimits(tx: Tx, companyId: string) {
     if (!(LIMIT_KEYS as readonly string[]).includes(o.limitKey)) continue;
     const key = o.limitKey as LimitKey;
     limits[key] = o.maxValue;
-    byKey[key] = { max: o.maxValue, reason: o.reason, setBy: o.setBy?.email ?? null, setAt: o.setAt.toISOString() };
+    byKey[key] = {
+      max: o.maxValue,
+      reason: o.reason,
+      setBy: o.setBy?.email ?? null,
+      setAt: o.setAt.toISOString(),
+      // Stored as the moment after the last day; shown as that last day.
+      until: o.expiresAt ? new Date(o.expiresAt.getTime() - 1).toISOString().slice(0, 10) : null,
+    };
   }
   return { plan, planLimits, limits, overrides: byKey };
 }

@@ -96,6 +96,8 @@ export interface LimitOverrideDto {
   reason: string;
   setBy: string | null;
   setAt: string;
+  /** Temporary limit: last day it applies (YYYY-MM-DD), or null if permanent. */
+  until: string | null;
 }
 
 export interface UsageDto {

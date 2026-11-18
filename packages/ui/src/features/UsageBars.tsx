@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { LIMIT_INFO, LIMIT_KEYS, type LimitKey, type UsageDto } from '@rems/shared-types';
-import { cn } from '../lib/utils';
+import { cn, formatDate } from '../lib/utils';
 
 /** One limit: label, "used / max", and a bar that turns amber at 80 % and red when full. */
 function Row({ k, u, action }: { k: LimitKey; u: UsageDto; action?: ReactNode }) {
@@ -30,8 +30,11 @@ function Row({ k, u, action }: { k: LimitKey; u: UsageDto; action?: ReactNode })
         <span className="flex items-center gap-2 font-medium text-slate-700" title={info.hint}>
           {info.label}
           {override && (
-            <span className="rounded bg-violet-50 px-1.5 py-0.5 text-[0.7rem] font-medium text-violet-700" title={`Custom limit: ${override.reason}`}>
-              Custom
+            <span
+              className="rounded bg-blue-50 px-1.5 py-0.5 text-[0.7rem] font-medium text-blue-700"
+              title={`Custom limit${override.until ? ` until ${formatDate(override.until)}` : ''}: ${override.reason}`}
+            >
+              {override.until ? `Extra until ${formatDate(override.until)}` : 'Custom'}
             </span>
           )}
         </span>

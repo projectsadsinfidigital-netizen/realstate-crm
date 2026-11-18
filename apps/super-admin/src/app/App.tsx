@@ -8,6 +8,7 @@ import { PlatformDashboard } from '@/features/PlatformDashboard';
 import { CompaniesPage } from '@/features/CompaniesPage';
 import { CompanyAdminDetailPage } from '@/features/CompanyAdminPages';
 import { PaymentsAdminPage, PlansAdminPage, PlatformSettingsPage, SubscriptionsAdminPage } from '@/features/PlatformPages';
+import { PlatformReportsPage, SubdomainsPage } from '@/features/PlatformExtraPages';
 import { PLATFORM_NAV } from './nav';
 
 /** Platform Super Admin panel: admin.yourdomain.com (local: admin.localhost:5175). Separate from company workspaces. */
@@ -29,6 +30,8 @@ export function App() {
           <Route path="plans" element={g(['platform:plans:manage'], <PlansAdminPage />)} />
           <Route path="subscriptions" element={g(['platform:subscriptions:manage'], <SubscriptionsAdminPage />)} />
           <Route path="payments" element={g(['platform:payments:read'], <PaymentsAdminPage />)} />
+          <Route path="subdomains" element={g(['platform:domains:manage'], <SubdomainsPage />)} />
+          <Route path="reports" element={g(['platform:reports:read'], <PlatformReportsPage />)} />
           <Route path="settings" element={g(['platform:settings:manage'], <PlatformSettingsPage />)} />
           <Route path="audit-logs" element={g(['platform:audit:read'], <AuditLogPage />)} />
           <Route path="*" element={<Navigate to="/" replace />} />

@@ -3,7 +3,9 @@ import { Router, type Request, type Response } from 'express';
 import {
   fromPaise,
   paginationQuerySchema,
+  platformReportQuerySchema,
   platformSettingsSchema,
+  reserveSubdomainSchema,
   toPaise,
   type Paginated,
   type PlatformDashboardDto,
@@ -19,6 +21,8 @@ import { actorOf } from '../../shared/context.js';
 import { writeAudit, withPlatformAccess } from '../audit-logs/audit.service.js';
 import { runSubscriptionLifecycle } from '../subscriptions/billing.service.js';
 import { paymentInclude, toPaymentDto, toSubscriptionDto } from '../subscriptions/mappers.js';
+import { checkSubdomain, listSubdomains, releaseSubdomain, reserveSubdomain } from '../companies/admin-actions.js';
+import { platformReports } from './reports.js';
 
 export const platformRouter = Router();
 
@@ -156,6 +160,40 @@ platformRouter.get('/payments', requirePermission('platform:payments:read'), asy
     },
   );
   res.json(result);
+});
+
+/** Revenue, growth, plan mix and top companies. ?from=YYYY-MM-DD&to=YYYY-MM-DD (default: last 12 months). */
+platformRouter.get('/reports', requirePermission('platform:reports:read'), async (req: Request, res: Response) => {
+  const q = parse(platformReportQuerySchema, req.query);
+  res.json(
+    await withPlatformAccess(req, { companyId: null, action: 'PLATFORM_REPORTS_VIEWED', entityType: 'Platform', metadata: q }, (tx) => platformReports(tx, q)),
+  );
+});
+
+// ------------------------------------------------------------------ subdomains
+
+/** Every company's address (+ previous and custom domains) and the reserved list. */
+platformRouter.get('/subdomains', requirePermission('platform:domains:manage'), async (req: Request, res: Response) => {
+  res.json(await withPlatformAccess(req, { companyId: null, action: 'PLATFORM_SUBDOMAINS_LISTED', entityType: 'Company' }, listSubdomains));
+});
+
+/** ?slug=…&companyId=… – is this address free (for that company)? */
+platformRouter.get('/subdomains/check', requirePermission('platform:domains:manage'), async (req: Request, res: Response) => {
+  const { slug, companyId } = parse(z.object({ slug: z.string().trim().toLowerCase().max(63), companyId: z.uuid().optional() }), req.query);
+  res.json(await db.platform((tx) => checkSubdomain(tx, slug, companyId)));
+});
+
+platformRouter.post('/subdomains/reserved', requirePermission('platform:domains:manage'), async (req: Request, res: Response) => {
+  const { label, reason } = parse(reserveSubdomainSchema, req.body);
+  await db.platform((tx) => reserveSubdomain(req, tx, label, reason));
+  res.status(201).json({ ok: true });
+});
+
+platformRouter.post('/subdomains/reserved/:label/release', requirePermission('platform:domains:manage'), async (req: Request, res: Response) => {
+  const label = String(req.params.label).toLowerCase();
+  const { reason } = parse(z.object({ reason: z.string().trim().min(3, 'Give a reason.').max(500) }), req.body);
+  await db.platform((tx) => releaseSubdomain(req, tx, label, reason));
+  res.json({ ok: true });
 });
 
 /** Runs the expiry / grace job immediately (it also runs on a timer). */

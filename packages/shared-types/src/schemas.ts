@@ -207,7 +207,14 @@ export const planLimitsSchema = z
 
 /** Super Admin sets or clears one company's override for one limit. */
 export const limitOverrideSchema = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('SET'), key: z.enum(LIMIT_KEYS), max: limitValue, reason: z.string().trim().min(3).max(300) }),
+  z.object({
+    action: z.literal('SET'),
+    key: z.enum(LIMIT_KEYS),
+    max: limitValue,
+    reason: z.string().trim().min(3).max(300),
+    /** Optional last day of a temporary limit (YYYY-MM-DD); afterwards the plan value applies again. */
+    until: z.iso.date('Use YYYY-MM-DD.').nullable().optional(),
+  }),
   z.object({ action: z.literal('CLEAR'), key: z.enum(LIMIT_KEYS), reason: z.string().trim().min(3).max(300) }),
 ]);
 export type LimitOverrideInput = z.infer<typeof limitOverrideSchema>;

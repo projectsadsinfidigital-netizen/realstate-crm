@@ -4,7 +4,9 @@ import { useQuery } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
-import { ArchiveRestore, ArrowLeft, DoorClosed, Loader2, PauseCircle, PlayCircle, Power, Trash2 } from 'lucide-react';
+import { ArchiveRestore, ArrowLeft, ArrowUpDown, CalendarPlus, CheckCircle2, DoorClosed, Loader2, PauseCircle, PlayCircle, Power, Trash2, XCircle } from 'lucide-react';
+import { useDebounced } from '@rems/ui/hooks/useDebounced';
+import { cn } from '@rems/ui/lib/utils';
 import {
   humanize,
   LIMIT_INFO,
@@ -13,7 +15,9 @@ import {
   type CompanyDetailDto,
   type CompanyMemberItem,
   type LimitKey,
+  type PlanDto,
   type PublicPricing,
+  type SubdomainCheckDto,
 } from '@rems/shared-types';
 import { OwnerCard } from '@rems/ui/features/OwnerCard';
 import { UsageBars } from '@rems/ui/features/UsageBars';
@@ -111,6 +115,7 @@ export function CompanyAdminDetailPage() {
   const [lifecycle, setLifecycle] = useState<'ARCHIVE' | 'RESTORE' | null>(null);
   const [editing, setEditing] = useState(false);
   const [override, setOverride] = useState<LimitKey | null>(null);
+  const [dialog, setDialog] = useState<'address' | 'extend' | 'plan' | null>(null);
   const q = useQuery({ queryKey: ['company', id], queryFn: () => api.get<CompanyDetailDto>(`/companies/${id}`) });
   const invalidate = [['company', id], ['companies'], ['platform-dashboard'], ['closure-requests']];
   const status = useCrudMutation((v: { status: string; reason: string }) => api.patch(`/companies/${id}/status`, v), {
@@ -196,6 +201,17 @@ export function CompanyAdminDetailPage() {
             <StatusBadge status={c.status} />
           </CardHeader>
           <CardContent className="space-y-1.5 text-sm">
+            <div className="mb-2 flex items-center justify-between gap-2 rounded-md bg-slate-50 px-3 py-2">
+              <span className="min-w-0 truncate">
+                <span className="text-slate-600">Address </span>
+                <span className="font-mono font-medium text-slate-900">{c.slug}</span>
+              </span>
+              {can('platform:domains:manage') && !archived && (
+                <Button size="sm" variant="ghost" className="h-7 shrink-0 px-2" onClick={() => setDialog('address')}>
+                  Change
+                </Button>
+              )}
+            </div>
             <p>{c.legalName ?? c.name}</p>
             {c.gstin && <p>GSTIN {c.gstin}</p>}
             <p className="text-muted-foreground">{[c.address, c.city, c.state, c.pincode].filter(Boolean).join(', ') || 'No address'}</p>
@@ -213,8 +229,20 @@ export function CompanyAdminDetailPage() {
                 <p>
                   {c.subscription.plan.name} · {humanize(c.subscription.billingCycle)} · {formatINR(c.subscription.priceSnapshot)}
                 </p>
-                <p className="text-muted-foreground">Period ends {formatDate(c.subscription.currentPeriodEnd)}</p>
+                <p className="text-muted-foreground">
+                  {c.subscription.status === 'TRIAL' ? 'Trial ends' : 'Period ends'} {formatDate(c.subscription.currentPeriodEnd)}
+                </p>
                 {c.subscription.graceEndsAt && <p className="text-muted-foreground">Grace until {formatDate(c.subscription.graceEndsAt)}</p>}
+                {canOverride && !archived && (
+                  <div className="flex flex-wrap gap-2 pt-2">
+                    <Button size="sm" variant="outline" onClick={() => setDialog('extend')}>
+                      <CalendarPlus /> Extend
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => setDialog('plan')}>
+                      <ArrowUpDown /> Change plan
+                    </Button>
+                  </div>
+                )}
               </>
             ) : (
               <p className="text-muted-foreground">No subscription</p>
@@ -247,6 +275,9 @@ export function CompanyAdminDetailPage() {
         </Card>
         <LimitHistory companyId={c.id} />
       </div>
+      {dialog === 'address' && <AddressDialog company={c} onClose={() => setDialog(null)} />}
+      {dialog === 'extend' && <ExtendDialog company={c} onClose={() => setDialog(null)} />}
+      {dialog === 'plan' && <ChangePlanDialog company={c} onClose={() => setDialog(null)} />}
       {override && <LimitOverrideDialog company={c} limitKey={override} onClose={() => setOverride(null)} />}
       {editing && <EditCompanyDialog company={c} onClose={() => setEditing(false)} />}
       <ConfirmDialog
@@ -361,6 +392,193 @@ function ClosureRequestBanner({ company, canDecide }: { company: CompanyDetailDt
   );
 }
 
+// ------------------------------------------------------------------ address & subscription dialogs
+
+const invalidateCompany = (id: string) => [['company', id], ['companies'], ['subdomains'], ['platform-dashboard'], ['platform-reports']];
+
+function ReasonField({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
+  return (
+    <FormField label="Reason" required hint="Saved in the company's audit log">
+      <Textarea value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
+    </FormField>
+  );
+}
+
+/** Change <slug>.yourdomain.com with a live availability check. */
+function AddressDialog({ company, onClose }: { company: CompanyDetailDto; onClose: () => void }) {
+  const [slug, setSlug] = useState(company.slug);
+  const [reason, setReason] = useState('');
+  const clean = slug.trim().toLowerCase();
+  const term = useDebounced(clean);
+  const check = useQuery({
+    queryKey: ['subdomain-check', term, company.id],
+    queryFn: () => api.get<SubdomainCheckDto>(`/platform/subdomains/check?slug=${encodeURIComponent(term)}&companyId=${company.id}`),
+    enabled: term.length >= 3 && term !== company.slug,
+  });
+  const m = useCrudMutation(() => api.patch(`/companies/${company.id}/subdomain`, { slug: clean, reason }), {
+    success: 'Address changed. The old address stays reserved for this company.',
+    invalidate: invalidateCompany(company.id),
+    onSuccess: onClose,
+  });
+  const ok = check.data?.slug === clean && check.data.available;
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Change workspace address"
+      description={`Currently ${company.slug}. Users sign in at the new address straight away; the old one stops working.`}
+      size="sm"
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={() => m.mutate(undefined)} disabled={!ok || reason.trim().length < 3 || m.isPending}>
+            {m.isPending && <Loader2 className="animate-spin" />} Change address
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4 text-sm">
+        <FormField label="New address" required>
+          <Input value={slug} onChange={(e) => setSlug(e.target.value)} className="font-mono" autoFocus />
+        </FormField>
+        {clean !== company.slug && clean.length >= 3 && (
+          <p className={cn('flex items-center gap-1.5 text-sm', check.isFetching ? 'text-slate-500' : ok ? 'text-emerald-700' : 'text-red-700')}>
+            {check.isFetching ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : ok ? (
+              <CheckCircle2 className="size-4" />
+            ) : (
+              <XCircle className="size-4" />
+            )}
+            {check.isFetching ? 'Checking…' : ok ? 'Available' : (check.data?.problem ?? '')}
+          </p>
+        )}
+        <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-900">
+          The old address <b className="font-mono">{company.slug}</b> stays reserved for this company, so nobody else can take it. Release it later on the
+          Subdomains page if needed.
+        </p>
+        <ReasonField value={reason} onChange={setReason} placeholder="e.g. Company renamed" />
+      </div>
+    </Dialog>
+  );
+}
+
+function ExtendDialog({ company, onClose }: { company: CompanyDetailDto; onClose: () => void }) {
+  const s = company.subscription!;
+  const [days, setDays] = useState(30);
+  const [reason, setReason] = useState('');
+  const end = new Date(s.currentPeriodEnd);
+  const base = end.getTime() > Date.now() ? end : new Date();
+  const newEnd = new Date(base.getTime() + days * 86_400_000);
+  const m = useCrudMutation(() => api.post(`/companies/${company.id}/subscription/extend`, { days, reason }), {
+    success: 'Subscription extended.',
+    invalidate: invalidateCompany(company.id),
+    onSuccess: onClose,
+  });
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Extend subscription"
+      description={`${s.plan.name} · ${humanize(s.status)} · ends ${formatDate(s.currentPeriodEnd)}`}
+      size="sm"
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={() => m.mutate(undefined)} disabled={days < 1 || reason.trim().length < 3 || m.isPending}>
+            {m.isPending && <Loader2 className="animate-spin" />} Extend
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4 text-sm">
+        <div className="flex flex-wrap gap-2">
+          {[7, 14, 30, 90, 365].map((d) => (
+            <Button key={d} size="sm" variant={days === d ? 'default' : 'outline'} onClick={() => setDays(d)}>
+              {d === 365 ? '1 year' : `${d} days`}
+            </Button>
+          ))}
+        </div>
+        <FormField label="Days to add">
+          <Input type="number" min={1} max={730} value={days} onChange={(e) => setDays(Math.max(0, Math.min(730, Math.floor(Number(e.target.value) || 0))))} />
+        </FormField>
+        <p className="rounded-md bg-slate-50 px-3 py-2 text-slate-700">
+          New end date: <b>{formatDate(newEnd.toISOString())}</b>
+          {end.getTime() <= Date.now() && ' (counted from today, because the period has already ended)'}. No invoice or payment is created.
+          {(s.status === 'EXPIRED' || s.status === 'PAST_DUE') && ' The company gets full access again.'}
+        </p>
+        <ReasonField value={reason} onChange={setReason} placeholder="e.g. Compensation for downtime" />
+      </div>
+    </Dialog>
+  );
+}
+
+function ChangePlanDialog({ company, onClose }: { company: CompanyDetailDto; onClose: () => void }) {
+  const s = company.subscription!;
+  const plans = useQuery({ queryKey: ['admin-plans'], queryFn: () => api.get<{ data: PlanDto[] }>('/platform/plans') });
+  const [planCode, setPlanCode] = useState(s.plan.code);
+  const [cycle, setCycle] = useState<'MONTHLY' | 'ANNUAL'>(s.billingCycle as 'MONTHLY' | 'ANNUAL');
+  const [reason, setReason] = useState('');
+  const options = (plans.data?.data ?? []).filter((p) => p.status !== 'ARCHIVED');
+  const chosen = options.find((p) => p.code === planCode);
+  const same = planCode === s.plan.code && cycle === s.billingCycle;
+  const m = useCrudMutation(() => api.post(`/companies/${company.id}/subscription/plan`, { planCode, billingCycle: cycle, reason }), {
+    success: 'Plan changed. New limits apply now.',
+    invalidate: invalidateCompany(company.id),
+    onSuccess: onClose,
+  });
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Change plan"
+      description={`Now: ${s.plan.name} · ${humanize(s.billingCycle)} · ${formatINR(s.priceSnapshot)}`}
+      size="sm"
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={() => m.mutate(undefined)} disabled={same || !chosen || reason.trim().length < 3 || m.isPending}>
+            {m.isPending && <Loader2 className="animate-spin" />} Change plan
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4 text-sm">
+        <FormField label="Plan">
+          <Select value={planCode} onChange={(e) => setPlanCode(e.target.value)}>
+            {options.map((p) => (
+              <option key={p.code} value={p.code}>
+                {p.name}
+                {p.status !== 'ACTIVE' ? ` (${humanize(p.status)})` : ''}
+              </option>
+            ))}
+          </Select>
+        </FormField>
+        <FormField label="Billing cycle">
+          <Select value={cycle} onChange={(e) => setCycle(e.target.value as 'MONTHLY' | 'ANNUAL')}>
+            <option value="MONTHLY">Monthly</option>
+            <option value="ANNUAL">Annual</option>
+          </Select>
+        </FormField>
+        {chosen && (
+          <p className="rounded-md bg-slate-50 px-3 py-2 text-slate-700">
+            New price: <b>{formatINR(cycle === 'ANNUAL' ? chosen.annualPrice : chosen.monthlyPrice)}</b> / {cycle === 'ANNUAL' ? 'year' : 'month'} from the next
+            renewal. The change applies now, with the new plan's limits and modules. The current period end stays {formatDate(s.currentPeriodEnd)}; no charge,
+            refund or proration is created.
+          </p>
+        )}
+        <ReasonField value={reason} onChange={setReason} placeholder="e.g. Upgrade agreed on call" />
+      </div>
+    </Dialog>
+  );
+}
+
 /** Set a custom value for one limit (number, unlimited or not included), or go back to the plan value. */
 function LimitOverrideDialog({ company, limitKey, onClose }: { company: CompanyDetailDto; limitKey: LimitKey; onClose: () => void }) {
   const u = company.usage;
@@ -369,11 +587,16 @@ function LimitOverrideDialog({ company, limitKey, onClose }: { company: CompanyD
   const [mode, setMode] = useState<'NUMBER' | 'UNLIMITED' | 'PLAN'>(current ? (current.max === null ? 'UNLIMITED' : 'NUMBER') : 'NUMBER');
   const [max, setMax] = useState(current?.max ?? u.limits[limitKey] ?? u.used[limitKey]);
   const [reason, setReason] = useState('');
+  const [temporary, setTemporary] = useState(!!current?.until);
+  const [until, setUntil] = useState(current?.until ?? '');
+  const today = new Date().toISOString().slice(0, 10);
   const m = useCrudMutation(
     () =>
       api.patch(
         `/companies/${company.id}/limits`,
-        mode === 'PLAN' ? { action: 'CLEAR', key: limitKey, reason } : { action: 'SET', key: limitKey, max: mode === 'UNLIMITED' ? null : max, reason },
+        mode === 'PLAN'
+          ? { action: 'CLEAR', key: limitKey, reason }
+          : { action: 'SET', key: limitKey, max: mode === 'UNLIMITED' ? null : max, reason, until: temporary && until ? until : null },
       ),
     { success: 'Limit updated.', invalidate: [['company', company.id], ['limit-history', company.id]], onSuccess: onClose },
   );
@@ -391,7 +614,10 @@ function LimitOverrideDialog({ company, limitKey, onClose }: { company: CompanyD
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={() => m.mutate(undefined)} disabled={m.isPending || reason.trim().length < 3 || (mode === 'PLAN' && !current)}>
+          <Button
+            onClick={() => m.mutate(undefined)}
+            disabled={m.isPending || reason.trim().length < 3 || (mode === 'PLAN' && !current) || (mode !== 'PLAN' && temporary && !until)}
+          >
             {m.isPending && <Loader2 className="animate-spin" />} Save
           </Button>
         </>
@@ -423,6 +649,18 @@ function LimitOverrideDialog({ company, limitKey, onClose }: { company: CompanyD
             This is below current use. Existing records stay; the company cannot add new ones until use drops below the limit.
           </p>
         )}
+        {mode !== 'PLAN' && (
+          <div className="space-y-2 rounded-md border border-slate-200 p-3">
+            <label className="flex items-center gap-2 font-medium text-slate-800">
+              <input type="checkbox" checked={temporary} onChange={(e) => setTemporary(e.target.checked)} /> Temporary extra capacity
+            </label>
+            {temporary && (
+              <FormField label="Applies until (last day)" hint="After this day the plan value applies again automatically.">
+                <Input type="date" min={today} value={until} onChange={(e) => setUntil(e.target.value)} />
+              </FormField>
+            )}
+          </div>
+        )}
         <FormField label="Reason" required hint="Saved in the company's audit log">
           <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Agreed extra projects until renewal" />
         </FormField>
@@ -435,7 +673,7 @@ interface LimitHistoryRow {
   id: string;
   action: string;
   actorEmail: string | null;
-  metadata: { limit?: LimitKey; from?: number | null; to?: number | null; reason?: string };
+  metadata: { limit?: LimitKey; from?: number | null; to?: number | null; reason?: string; until?: string | null };
   createdAt: string;
 }
 
@@ -456,6 +694,7 @@ function LimitHistory({ companyId }: { companyId: string }) {
               <p className="font-medium text-slate-800">
                 {h.metadata.limit ? LIMIT_INFO[h.metadata.limit].label : 'Limit'}: {v(h.metadata.from)} → {v(h.metadata.to)}
                 {h.action === 'TENANT_LIMIT_OVERRIDE_CLEARED' && <span className="font-normal text-slate-600"> (back to plan)</span>}
+                {h.metadata.until && <span className="font-normal text-slate-600"> until {formatDate(h.metadata.until)}</span>}
               </p>
               <p className="text-xs text-slate-600">
                 {h.metadata.reason} · {h.actorEmail ?? 'system'} · {formatDate(h.createdAt)}

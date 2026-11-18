@@ -5,6 +5,9 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import {
+  changePlanSchema,
+  changeSubdomainSchema,
+  extendSubscriptionSchema,
   closureDecisionSchema,
   companyArchiveSchema,
   companyStatusSchema,
@@ -25,6 +28,7 @@ import { withPlatformAccess } from '../audit-logs/audit.service.js';
 import { changeCompanyStatus, companyDetail, registerCompany, updateCompany } from './companies.service.js';
 import { companyMembers, transferOwnership } from './ownership.js';
 import { archiveCompany, decideClosure, listClosureRequests, restoreCompany } from './closure.js';
+import { changePlan, changeSubdomain, extendSubscription } from './admin-actions.js';
 import { changeLimitOverride, limitHistory } from '../subscriptions/limit-overrides.js';
 
 const include = {
@@ -182,6 +186,27 @@ companiesRouter.patch('/:id/status', requirePermission('platform:companies:manag
     return companyDetail(tx, id);
   });
   res.json(detail);
+});
+
+/** Change the company's address (<slug>.yourdomain.com). The old address stays reserved for it. */
+companiesRouter.patch('/:id/subdomain', requirePermission('platform:domains:manage'), async (req: Request, res: Response) => {
+  const { id } = parse(uuidParamSchema, req.params);
+  const { slug, reason } = parse(changeSubdomainSchema, req.body);
+  res.json(await db.platform(async (tx) => (await changeSubdomain(req, tx, id, slug, reason), companyDetail(tx, id))));
+});
+
+/** Add days to the subscription (from its end, or from today if it has ended). Restores access. */
+companiesRouter.post('/:id/subscription/extend', requirePermission('platform:subscriptions:manage'), async (req: Request, res: Response) => {
+  const { id } = parse(uuidParamSchema, req.params);
+  const { days, reason } = parse(extendSubscriptionSchema, req.body);
+  res.json(await db.platform(async (tx) => (await extendSubscription(req, tx, id, days, reason), companyDetail(tx, id))));
+});
+
+/** Upgrade / downgrade / switch billing cycle now. No payment, refund or proration is created. */
+companiesRouter.post('/:id/subscription/plan', requirePermission('platform:subscriptions:manage'), async (req: Request, res: Response) => {
+  const { id } = parse(uuidParamSchema, req.params);
+  const { planCode, billingCycle, reason } = parse(changePlanSchema, req.body);
+  res.json(await db.platform(async (tx) => (await changePlan(req, tx, id, planCode, billingCycle, reason), companyDetail(tx, id))));
 });
 
 /** "Delete" a company: it is archived – hidden, blocked, every record kept – and can be restored. */

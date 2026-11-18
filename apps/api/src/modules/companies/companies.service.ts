@@ -49,7 +49,8 @@ export async function registerCompany(req: Request, input: RegisterCompanyInput,
   const settings = await getSettings();
   const pre = await db.system(async (tx) => ({
     plan: await tx.plan.findUnique({ where: { code: input.planCode } }),
-    slugTaken: (await tx.company.count({ where: { slug: input.slug } })) > 0,
+    // Taken by a company, or reserved (platform names, previous addresses of other companies).
+    slugTaken: (await tx.company.count({ where: { slug: input.slug } })) + (await tx.reservedSubdomain.count({ where: { label: input.slug } })) > 0,
   }));
   if (!pre.plan || pre.plan.status !== 'ACTIVE') throw badRequest('This plan is not available.');
   if (pre.slugTaken) throw conflict('This company address is already taken.', 'SLUG_TAKEN');
