@@ -61,6 +61,17 @@ export const changePlanSchema = z.object({
   reason,
 });
 
+// ------------------------------------------------------------------ global search (Ctrl + K)
+
+export interface SearchResultDto {
+  type: 'customer' | 'property' | 'booking' | 'project' | 'broker' | 'company';
+  id: string;
+  title: string;
+  subtitle: string;
+  /** In-app path to open. */
+  href: string;
+}
+
 // ------------------------------------------------------------------ platform reports
 
 export const platformReportQuerySchema = z

@@ -74,7 +74,7 @@ export function PlotGrid({
         {editing && <span className="ml-auto font-medium text-amber-700">Edit mode: select a plot, then click an empty cell to move it.</span>}
       </div>
       {/* Padding sits inside the scroll area so wide layouts keep their right margin when scrolled. */}
-      <div className="overflow-x-auto rounded-xl border border-border bg-[#f7f8f4]">
+      <div className="overflow-x-auto rounded-xl border border-border bg-slate-50">
         <div className="space-y-2 p-4" style={{ minWidth: Math.max(480, cols * 66 + 32) }}>
           <div className="flex h-6 items-center justify-center rounded bg-slate-300/60 text-[0.65rem] font-semibold uppercase tracking-[0.3em] text-slate-600">Main approach road</div>
           {Array.from({ length: rowCount }, (_, r) => (

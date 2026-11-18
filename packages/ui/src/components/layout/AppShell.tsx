@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Building2, ChevronDown, ChevronRight, LogOut, Menu, X, type LucideIcon } from 'lucide-react';
-import type { PermissionKey } from '@rems/shared-types';
+import { Building2, ChevronDown, ChevronRight, LogOut, Menu, Monitor, Moon, Search, Sun, X, type LucideIcon } from 'lucide-react';
+import type { PermissionKey, SearchResultDto } from '@rems/shared-types';
+import { useTheme, type ThemeChoice } from '../../lib/theme';
+import { CommandPalette, SHORTCUT_LABEL, useCommandPaletteShortcut } from './CommandPalette';
 import { Button } from '../ui/button';
 import { StatusBadge } from '../common';
 import { useAuth } from '../../auth/AuthProvider';
@@ -108,6 +110,49 @@ function Sidebar({ sections, brandIcon, onNavigate }: { sections: NavSection[]; 
   );
 }
 
+const THEMES: { value: ThemeChoice; label: string; icon: LucideIcon }[] = [
+  { value: 'light', label: 'Light', icon: Sun },
+  { value: 'dark', label: 'Dark', icon: Moon },
+  { value: 'system', label: 'System', icon: Monitor },
+];
+
+function ThemePicker() {
+  const [theme, setTheme] = useTheme();
+  return (
+    <div className="border-b border-border px-4 py-3">
+      <p className="mb-2 text-xs font-medium text-slate-600">Appearance</p>
+      <div className="grid grid-cols-3 gap-1 rounded-md bg-slate-100 p-0.5" role="radiogroup" aria-label="Appearance">
+        {THEMES.map((t) => (
+          <button
+            key={t.value}
+            type="button"
+            role="radio"
+            aria-checked={theme === t.value}
+            onClick={() => setTheme(t.value)}
+            className={cn(
+              'flex items-center justify-center gap-1 rounded px-1.5 py-1 text-xs font-medium transition',
+              theme === t.value ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900',
+            )}
+          >
+            <t.icon className="size-3.5" /> {t.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Quick light ↔ dark switch in the top bar. */
+function ThemeToggle() {
+  const [theme, setTheme] = useTheme();
+  const dark = theme === 'dark' || (theme === 'system' && document.documentElement.classList.contains('dark'));
+  return (
+    <Button variant="ghost" size="icon" aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} title={dark ? 'Light mode' : 'Dark mode'} onClick={() => setTheme(dark ? 'light' : 'dark')}>
+      {dark ? <Sun /> : <Moon />}
+    </Button>
+  );
+}
+
 function UserMenu() {
   const { me, signOut } = useAuth();
   const [open, setOpen] = useState(false);
@@ -139,6 +184,7 @@ function UserMenu() {
             <p className="truncate text-xs text-muted-foreground">{me.user.email}</p>
             <p className="mt-1 text-xs text-slate-500">{roleLabel(me)}</p>
           </div>
+          <ThemePicker />
           <button type="button" role="menuitem" onClick={signOut} className="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50">
             <LogOut className="size-4 text-slate-400" /> Sign out
           </button>
@@ -149,10 +195,26 @@ function UserMenu() {
 }
 
 /** Sidebar + top bar layout shared by the Super Admin and tenant apps. On phones the sidebar becomes a slide-in menu. */
-export function AppShell({ sections, topBar, brandIcon = Building2 }: { sections: NavSection[]; topBar?: ReactNode; brandIcon?: LucideIcon }) {
+export function AppShell({
+  sections,
+  topBar,
+  brandIcon = Building2,
+  search,
+  searchPlaceholder,
+}: {
+  sections: NavSection[];
+  topBar?: ReactNode;
+  brandIcon?: LucideIcon;
+  /** Record search for the Ctrl + K palette (pages are always searchable). */
+  search?: (q: string) => Promise<SearchResultDto[]>;
+  searchPlaceholder?: string;
+}) {
   const { me, can } = useAuth();
   // The phone menu closes itself when a link is tapped (onNavigate).
   const [menuOpen, setMenuOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const openPalette = useCallback(() => setPaletteOpen(true), []);
+  useCommandPaletteShortcut(openPalette);
   const visible = (me ? sections : [])
     .map((s) => ({ ...s, items: s.items.filter((i) => i.anyOf.length === 0 || i.anyOf.some(can)) }))
     .filter((s) => s.items.length > 0);
@@ -198,6 +260,20 @@ export function AppShell({ sections, topBar, brandIcon = Building2 }: { sections
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-1">
+            <button
+              type="button"
+              onClick={openPalette}
+              className="mr-1 hidden h-9 items-center gap-2 rounded-md border border-border bg-slate-50 px-3 text-sm text-slate-500 transition hover:border-slate-300 hover:text-slate-700 md:flex md:w-56 lg:w-64"
+              aria-label="Search"
+            >
+              <Search className="size-4" />
+              <span className="flex-1 text-left">Search…</span>
+              <kbd className="rounded border border-border bg-white px-1.5 text-[0.65rem] font-medium text-slate-500">{SHORTCUT_LABEL}</kbd>
+            </button>
+            <Button variant="ghost" size="icon" aria-label="Search" className="md:hidden" onClick={openPalette}>
+              <Search />
+            </Button>
+            <ThemeToggle />
             {topBar}
             <span className="mx-1 hidden h-6 w-px bg-border sm:block" />
             <UserMenu />
@@ -215,6 +291,7 @@ export function AppShell({ sections, topBar, brandIcon = Building2 }: { sections
           </PageIconContext.Provider>
         </div>
       </main>
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} sections={visible} search={search} placeholder={searchPlaceholder} />
     </div>
   );
 }

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -35,12 +36,25 @@ export function RegisterPage() {
   });
   const e = form.formState.errors;
 
-  const choose = (p: PlanDto) => {
+  const choose = (p: PlanDto, c: BillingCycle = cycle) => {
     setPlan(p);
     form.setValue('planCode', p.code);
-    form.setValue('billingCycle', cycle);
+    form.setValue('billingCycle', c);
     setTimeout(() => document.getElementById('signup')?.scrollIntoView({ behavior: 'smooth' }), 50);
   };
+
+  // Coming from the home page with ?plan=CODE&cycle=ANNUAL: that plan is already chosen.
+  const [params] = useSearchParams();
+  useEffect(() => {
+    const code = params.get('plan')?.toUpperCase();
+    const wanted = params.get('cycle') === 'ANNUAL' ? 'ANNUAL' : 'MONTHLY';
+    const p = pricing.data?.plans.find((x) => x.code === code);
+    if (p && !plan) {
+      setCycle(wanted);
+      choose(p, wanted);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once when the plans arrive
+  }, [pricing.data]);
 
   if (done) {
     return (

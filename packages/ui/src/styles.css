@@ -1,4 +1,8 @@
 /* Shared theme for all apps. Each app's index.css imports tailwindcss and then this file. */
+@import './theme-dark.css';
+
+/* `dark:` utilities follow the .dark class on <html> (set by lib/theme.ts), not the OS setting directly. */
+@custom-variant dark (&:where(.dark, .dark *));
 
 /*
  * Design tokens: one professional blue, slate neutrals, flat surfaces and a dark slate sidebar.
@@ -71,6 +75,65 @@ table,
   background: rgb(37 99 235 / 0.15);
 }
 
+/* Phones: each table row becomes a card; cells show their column heading (data-label, set by <Table>). */
+@media (max-width: 640px) {
+  .rt-table thead {
+    display: none;
+  }
+  .rt-table,
+  .rt-table tbody,
+  .rt-table tr {
+    display: block;
+    width: 100%;
+  }
+  .rt-table tr {
+    border-bottom: 1px solid var(--color-border);
+    padding: 0.5rem 0;
+  }
+  .rt-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .rt-table td {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    width: 100%;
+    border: 0 !important;
+    padding: 0.3rem 1rem !important;
+    text-align: right;
+    white-space: normal !important;
+  }
+  .rt-table td::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    max-width: 45%;
+    padding-top: 0.1rem;
+    text-align: left;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-slate-500);
+  }
+  /* The first cell is the row's title: full width, no label. Cells without a heading (actions) align right. */
+  .rt-table td:first-child {
+    justify-content: flex-start;
+    text-align: left;
+    font-weight: 500;
+  }
+  .rt-table td:first-child::before,
+  .rt-table td[data-label='']::before {
+    content: none;
+  }
+  .rt-table td[data-label=''] {
+    justify-content: flex-end;
+  }
+  .rt-table td:empty {
+    display: none;
+  }
+}
+
 .scroll-thin {
   scrollbar-width: thin;
   scrollbar-color: #d5dbe5 transparent;
@@ -122,12 +185,12 @@ table,
   right: 50%;
   width: 50%;
   height: 22px;
-  border-top: 1.5px solid #cbd5e1;
+  border-top: 1.5px solid var(--color-slate-300);
 }
 .org-tree li::after {
   right: auto;
   left: 50%;
-  border-left: 1.5px solid #cbd5e1;
+  border-left: 1.5px solid var(--color-slate-300);
 }
 .org-tree li:only-child::before,
 .org-tree li:only-child::after {
@@ -141,7 +204,7 @@ table,
   border: 0 none;
 }
 .org-tree li:last-child::before {
-  border-right: 1.5px solid #cbd5e1;
+  border-right: 1.5px solid var(--color-slate-300);
   border-radius: 0 8px 0 0;
 }
 .org-tree li:first-child::after {
@@ -153,7 +216,7 @@ table,
   top: 0;
   left: 50%;
   height: 22px;
-  border-left: 1.5px solid #cbd5e1;
+  border-left: 1.5px solid var(--color-slate-300);
 }
 .org-tree > ul {
   padding-top: 0;

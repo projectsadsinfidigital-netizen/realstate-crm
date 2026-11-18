@@ -41,6 +41,7 @@ import { promotionsRouter } from '../modules/promotions/promotions.routes.js';
 import { notificationsRouter } from '../modules/notifications/notifications.routes.js';
 import { portalRouter } from '../modules/portal/portal.routes.js';
 import { remindersRouter } from '../modules/finance/reminders.routes.js';
+import { searchRouter } from '../modules/search/search.routes.js';
 
 const health: RequestHandler = async (_req, res) => {
   try {
@@ -82,6 +83,7 @@ companyApi.use('/promotions', promotionsRouter);
 companyApi.use('/notifications', notificationsRouter);
 companyApi.use('/portal', portalRouter);
 companyApi.use('/reminders', remindersRouter);
+companyApi.use('/search', searchRouter);
 
 // ---- platform (Super Admin) context
 const platformApi = Router();

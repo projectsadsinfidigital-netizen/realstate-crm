@@ -10,6 +10,24 @@ import { CompanyAdminDetailPage } from '@/features/CompanyAdminPages';
 import { PaymentsAdminPage, PlansAdminPage, PlatformSettingsPage, SubscriptionsAdminPage } from '@/features/PlatformPages';
 import { PlatformReportsPage, SubdomainsPage } from '@/features/PlatformExtraPages';
 import { PLATFORM_NAV } from './nav';
+import { humanize, type CompanyListItem, type Paginated, type SearchResultDto } from '@rems/shared-types';
+import { api } from '@rems/ui/services/api';
+
+/** Ctrl + K: companies by name or address (active and deleted). */
+async function searchCompanies(q: string): Promise<SearchResultDto[]> {
+  const term = encodeURIComponent(q);
+  const [active, deleted] = await Promise.all([
+    api.get<Paginated<CompanyListItem>>(`/companies?search=${term}&pageSize=6`),
+    api.get<Paginated<CompanyListItem>>(`/companies?search=${term}&pageSize=3&archived=true`),
+  ]);
+  return [...active.data, ...deleted.data].map((c) => ({
+    type: 'company',
+    id: c.id,
+    title: c.name,
+    subtitle: `${c.slug} · ${humanize(c.status)}${c.subscription ? ` · ${c.subscription.planCode}` : ''}`,
+    href: `/companies/${c.id}`,
+  }));
+}
 
 /** Platform Super Admin panel: admin.yourdomain.com (local: admin.localhost:5175). Separate from company workspaces. */
 export function App() {
@@ -20,7 +38,7 @@ export function App() {
         <Route
           element={
             <RequireAuth context="PLATFORM">
-              <AppShell sections={PLATFORM_NAV} brandIcon={ShieldCheck} />
+              <AppShell sections={PLATFORM_NAV} brandIcon={ShieldCheck} search={searchCompanies} searchPlaceholder="Search companies or pages…" />
             </RequireAuth>
           }
         >

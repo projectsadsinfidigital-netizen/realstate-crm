@@ -139,14 +139,15 @@ export function SearchBar({ value, onChange, placeholder }: { value: string; onC
 export function DateRange({ from, to, onFrom, onTo }: { from: string; to: string; onFrom: (v: string) => void; onTo: (v: string) => void }) {
   const box = 'h-full min-w-0 bg-transparent text-sm text-foreground outline-none [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-60';
   return (
-    <div className="flex h-9 items-center gap-2 rounded-md border border-slate-300 bg-white px-3 transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
+    // Phones: full width, From and To wrap onto two lines instead of running off the screen.
+    <div className="flex min-h-9 w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-slate-300 bg-white px-3 py-1 transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15 sm:h-9 sm:w-auto sm:flex-nowrap sm:py-0">
       <CalendarDays className="size-4 shrink-0 text-slate-400" />
-      <label className="flex items-center gap-1.5">
+      <label className="flex min-w-0 items-center gap-1.5">
         <span className="text-xs font-medium text-muted-foreground">From</span>
         <input type="date" value={from} max={to || undefined} onChange={(e) => onFrom(e.target.value)} className={box} />
       </label>
-      <span className="text-slate-300">→</span>
-      <label className="flex items-center gap-1.5">
+      <span className="hidden text-slate-300 sm:inline">→</span>
+      <label className="flex min-w-0 items-center gap-1.5">
         <span className="text-xs font-medium text-muted-foreground">To</span>
         <input type="date" value={to} min={from || undefined} onChange={(e) => onTo(e.target.value)} className={box} />
       </label>

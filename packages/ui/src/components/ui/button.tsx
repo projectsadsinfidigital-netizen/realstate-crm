@@ -10,7 +10,7 @@ const buttonVariants = cva(
         default: 'bg-primary text-primary-foreground shadow-sm hover:bg-primary-hover',
         outline: 'border border-slate-300 bg-white text-slate-700 shadow-sm hover:bg-slate-50',
         ghost: 'text-slate-600 hover:bg-slate-100 hover:text-foreground',
-        destructive: 'bg-destructive text-white shadow-sm hover:bg-red-700',
+        destructive: 'bg-destructive text-primary-foreground shadow-sm hover:bg-red-700',
       },
       size: {
         default: 'h-9 px-3.5',

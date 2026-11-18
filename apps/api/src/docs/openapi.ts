@@ -213,6 +213,7 @@ const ops: Op[] = [
   ['post', '/expenses/{id}/void', 'Expenses', 'Void with reason (never deleted; excluded from totals)', { body: true }],
   ['post', '/expenses/{id}/receipt', 'Expenses', 'Attach receipt (multipart "file": PDF/JPEG/PNG/WEBP, 10 MB)'],
   ['get', '/expenses/{id}/receipt', 'Expenses', '60-second download link for the receipt'],
+  ['get', '/search', 'Search', 'Global search ?q= (2+ chars): customers, properties, bookings, projects, brokers – only types the user may read, broker-scoped, max 5 each'],
   ['get', '/reports/summary', 'Reports', 'Sales, inventory, brokers (reports:read); collections, dues, expenses, project cash (reports:financial). ?from&to&projectId'],
   ['get', '/reports/emis', 'Reports', 'EMI collections: due today / next 7 days / overdue, this month, next 14 days, worklist (installments:read)'],
   ['get', '/reminders', 'Reminders', 'Reminder log (?customerId=, paged)', { paged: true }],

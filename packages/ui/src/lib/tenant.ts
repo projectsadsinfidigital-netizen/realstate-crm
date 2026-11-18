@@ -11,6 +11,8 @@
  * This is only a UI hint. The API resolves the company from the host itself and never
  * trusts a company id from the browser.
  */
+import { initTheme } from './theme';
+
 const root = (import.meta.env.VITE_PLATFORM_ROOT_DOMAIN || 'localhost').toLowerCase();
 const DEV_KEY = 'rems.devTenantSlug';
 
@@ -20,6 +22,8 @@ let appKind: AppKind = 'tenant';
 /** Called once in each app's main.tsx. */
 export function configureApp(kind: AppKind) {
   appKind = kind;
+  // Light / dark / system, remembered per browser (default light).
+  initTheme();
 }
 export const rootDomain = root;
 

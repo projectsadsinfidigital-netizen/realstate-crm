@@ -13,7 +13,7 @@ export function CycleToggle({ value, onChange }: { value: BillingCycle; onChange
           key={c}
           type="button"
           onClick={() => onChange(c)}
-          className={cn('rounded-md px-4 py-1.5 font-medium', value === c ? 'bg-primary text-white' : 'text-muted-foreground hover:text-foreground')}
+          className={cn('rounded-md px-4 py-1.5 font-medium', value === c ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}
         >
           {c === 'MONTHLY' ? 'Monthly' : 'Annual · 2 months free'}
         </button>

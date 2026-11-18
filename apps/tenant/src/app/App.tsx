@@ -6,6 +6,8 @@ import { AuditLogPage } from '@rems/ui/features/AuditLogPage';
 import { NotificationBell } from '@/components/layout/NotificationBell';
 import { COMPANY_NAV } from '@/components/layout/nav';
 import { useAuth } from '@rems/ui/auth/AuthProvider';
+import { api } from '@rems/ui/services/api';
+import type { SearchResultDto } from '@rems/shared-types';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
 import { UsersPage } from '@/features/settings/UsersPage';
 import { RolesPage } from '@/features/settings/RolesPage';
@@ -34,9 +36,18 @@ import { CommissionsPage } from '@/features/commissions/CommissionsPage';
 import { CommissionConfigPage } from '@/features/commissions/CommissionConfigPage';
 import { PayoutsPage, PromotionsPage } from '@/features/commissions/PayoutsPage';
 
+const searchRecords = (q: string) => api.get<{ results: SearchResultDto[] }>(`/search?q=${encodeURIComponent(q)}`).then((r) => r.results);
+
 function Shell() {
   const { can } = useAuth();
-  return <AppShell sections={COMPANY_NAV} topBar={can('notifications:read') ? <NotificationBell /> : undefined} />;
+  return (
+    <AppShell
+      sections={COMPANY_NAV}
+      topBar={can('notifications:read') ? <NotificationBell /> : undefined}
+      search={searchRecords}
+      searchPlaceholder="Search customers, plots, bookings, projects…"
+    />
+  );
 }
 
 /** Company workspace: <company>.yourdomain.com (local: <company>.localhost:5174). */

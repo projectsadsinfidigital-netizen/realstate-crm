@@ -1,4 +1,4 @@
-import { forwardRef, type HTMLAttributes, type InputHTMLAttributes, type LabelHTMLAttributes } from 'react';
+import { forwardRef, useLayoutEffect, useRef, type HTMLAttributes, type InputHTMLAttributes, type LabelHTMLAttributes } from 'react';
 import { cn } from '@rems/ui/lib/utils';
 
 export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
@@ -64,10 +64,43 @@ export function Badge({
   );
 }
 
-export function Table({ className, ...props }: HTMLAttributes<HTMLTableElement>) {
+/**
+ * Data table. On phones (< 640 px) each row turns into a card: every cell shows its column heading
+ * as a label (copied from <thead> into data-label). Pass responsive={false} to keep a plain table.
+ */
+export function Table({ className, responsive = true, ...props }: HTMLAttributes<HTMLTableElement> & { responsive?: boolean }) {
+  const ref = useRef<HTMLTableElement>(null);
+  useLayoutEffect(() => {
+    const table = ref.current;
+    if (!table || !responsive) return;
+    const label = () => {
+      const heads = [...table.querySelectorAll('thead th')].map((th) => th.textContent?.trim() ?? '');
+      table.querySelectorAll('tbody tr').forEach((tr) => {
+        let col = 0;
+        for (const cell of Array.from(tr.children)) {
+          const text = heads[col] ?? '';
+          if (cell.getAttribute('data-label') !== text) cell.setAttribute('data-label', text);
+          col += Number(cell.getAttribute('colspan') ?? 1);
+        }
+      });
+    };
+    label();
+    // Rows come and go with paging and filters; only structure changes are watched (no attribute loop).
+    const observer = new MutationObserver(label);
+    observer.observe(table, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [responsive]);
   return (
     <div className="w-full overflow-x-auto">
-      <table className={cn('w-full text-left text-sm [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-slate-50/70 [&_tbody_tr:last-child_td]:border-b-0', className)} {...props} />
+      <table
+        ref={ref}
+        className={cn(
+          'w-full text-left text-sm [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-slate-50/70 [&_tbody_tr:last-child_td]:border-b-0',
+          responsive && 'rt-table',
+          className,
+        )}
+        {...props}
+      />
     </div>
   );
 }
