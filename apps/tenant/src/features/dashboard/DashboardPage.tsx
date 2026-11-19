@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { CountUp } from '@rems/ui/components/common/CountUp';
+import { TabBar, TabPanel, type TabItem } from '@rems/ui/components/common/Tabs';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -18,6 +19,8 @@ import {
   ClipboardPlus,
   HandCoins,
   Hourglass,
+  LandPlot,
+  LayoutDashboard,
   Receipt,
   RefreshCw,
   Undo2,
@@ -126,11 +129,12 @@ function CompanyDashboard() {
   const updatedAt = Math.max(q.dataUpdatedAt, emis.dataUpdatedAt);
   const overdue = emis.data?.overdue.count ?? 0;
 
-  const tabs: { key: Tab; label: string; badge?: number; show: boolean }[] = [
-    { key: 'overview', label: 'Overview', show: true },
-    { key: 'emis', label: 'EMIs', badge: overdue, show: canEmis },
-    { key: 'inventory', label: 'Inventory', show: true },
+  const tabs: (TabItem<Tab> & { show: boolean })[] = [
+    { key: 'overview', label: 'Overview', icon: LayoutDashboard, show: true },
+    { key: 'emis', label: 'EMIs', icon: CalendarClock, badge: overdue, show: canEmis },
+    { key: 'inventory', label: 'Inventory', icon: LandPlot, show: true },
   ];
+  const visibleTabs = tabs.filter((t) => t.show);
 
   return (
     <>
@@ -145,25 +149,8 @@ function CompanyDashboard() {
           </>
         }
       />
-      <nav className="-mt-2 mb-6 flex gap-6 border-b border-border" aria-label="Dashboard sections">
-        {tabs
-          .filter((t) => t.show)
-          .map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => setTab(t.key)}
-              aria-current={tab === t.key ? 'page' : undefined}
-              className={cn(
-                '-mb-px inline-flex items-center gap-2 border-b-2 px-0.5 pb-3 text-sm font-medium transition-colors',
-                tab === t.key ? 'border-primary text-slate-900' : 'border-transparent text-slate-600 hover:text-slate-800',
-              )}
-            >
-              {t.label}
-              {!!t.badge && <span className="rounded-full bg-red-100 px-1.5 text-[0.7rem] font-semibold text-red-700">{t.badge}</span>}
-            </button>
-          ))}
-      </nav>
+      <TabBar tabs={visibleTabs} value={tab} onChange={setTab} ariaLabel="Dashboard sections" className="-mt-2 mb-6" />
+      <TabPanel tabKey={tab} order={visibleTabs.map((t) => t.key)}>
       {q.isLoading || (tab === 'emis' && emis.isLoading) ? (
         <Card>
           <LoadingSkeleton rows={8} />
@@ -188,6 +175,7 @@ function CompanyDashboard() {
           <PlanUsage />
         </div>
       )}
+      </TabPanel>
     </>
   );
 }

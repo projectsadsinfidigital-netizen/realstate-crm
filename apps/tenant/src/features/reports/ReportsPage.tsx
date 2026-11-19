@@ -5,6 +5,7 @@ import { BarChart3, ClipboardList, FileSpreadsheet, Handshake, LandPlot, PiggyBa
 import { humanize, type Paginated, type ProjectDto, type ReportsDto } from '@rems/shared-types';
 import { DateRange, EmptyState, ErrorState, LoadingSkeleton, PageHeader } from '@rems/ui/components/common';
 import { StatCard } from '@rems/ui/components/common/feedback';
+import { TabBar, TabPanel, type TabItem } from '@rems/ui/components/common/Tabs';
 import { Button } from '@rems/ui/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, Table, Td, Th } from '@rems/ui/components/ui/primitives';
 import { Select } from '@rems/ui/components/ui/form';
@@ -102,16 +103,17 @@ export function ReportsPage() {
   const stamp = r ? `${r.range.from}_to_${r.range.to}` : '';
   const projectLabel = projects.data?.data.find((p) => p.id === projectId)?.projectName ?? 'All projects';
 
-  const tabs: { key: Tab; label: string; show: boolean }[] = [
-    { key: 'overview', label: 'Overview', show: true },
-    { key: 'sales', label: 'Sales', show: !!r?.sales },
-    { key: 'collections', label: 'Collections', show: !!r?.collections },
-    { key: 'dues', label: 'Dues', show: !!r?.dues },
-    { key: 'inventory', label: 'Inventory', show: !!r?.inventory },
-    { key: 'brokers', label: 'Brokers', show: !!r?.brokers },
-    { key: 'expenses', label: 'Expenses', show: !!r?.expenses },
-    { key: 'cash', label: 'Project cash', show: !!r?.projectCash },
+  const tabs: (TabItem<Tab> & { show: boolean })[] = [
+    { key: 'overview', label: 'Overview', icon: BarChart3, show: true },
+    { key: 'sales', label: 'Sales', icon: ClipboardList, show: !!r?.sales },
+    { key: 'collections', label: 'Collections', icon: Wallet, show: !!r?.collections },
+    { key: 'dues', label: 'Dues', icon: Scale, show: !!r?.dues },
+    { key: 'inventory', label: 'Inventory', icon: LandPlot, show: !!r?.inventory },
+    { key: 'brokers', label: 'Brokers', icon: Handshake, show: !!r?.brokers },
+    { key: 'expenses', label: 'Expenses', icon: Receipt, show: !!r?.expenses },
+    { key: 'cash', label: 'Project cash', icon: PiggyBank, show: !!r?.projectCash },
   ];
+  const visibleTabs = tabs.filter((t) => t.show);
   const setTab = (t: Tab) => {
     const next = new URLSearchParams(params);
     if (t === 'overview') next.delete('tab');
@@ -137,31 +139,14 @@ export function ReportsPage() {
         </Select>
         {!from && !to && <span className="text-sm text-slate-600">Showing the last 12 months</span>}
       </div>
-      <div className="mb-5 flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-white p-1 sm:inline-flex" role="tablist">
-        {tabs
-          .filter((t) => t.show)
-          .map((t) => (
-            <button
-              key={t.key}
-              role="tab"
-              aria-selected={tab === t.key}
-              onClick={() => setTab(t.key)}
-              className={cn(
-                'rounded-md px-3.5 py-1.5 text-sm font-medium transition',
-                tab === t.key ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-              )}
-            >
-              {t.label}
-            </button>
-          ))}
-      </div>
+      <TabBar tabs={visibleTabs} value={tab} onChange={setTab} variant="pill" ariaLabel="Report sections" className="mb-5" />
 
       {q.isLoading ? (
         <LoadingSkeleton rows={8} />
       ) : q.isError ? (
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
       ) : (
-        <div className={cn('space-y-6 transition-opacity', q.isFetching && 'opacity-60')}>
+        <TabPanel tabKey={tab} order={visibleTabs.map((t) => t.key)} className={cn('space-y-6 transition-opacity', q.isFetching && 'opacity-60')}>
           {tab === 'overview' && <Overview r={r!} />}
           {tab === 'sales' && r!.sales && (
             <>
@@ -297,7 +282,7 @@ export function ReportsPage() {
               />
             </Section>
           )}
-        </div>
+        </TabPanel>
       )}
     </>
   );

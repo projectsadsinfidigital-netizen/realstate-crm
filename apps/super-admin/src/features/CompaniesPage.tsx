@@ -7,9 +7,10 @@ import { EmptyState, ErrorState, LoadingSkeleton, PageHeader, Pagination, Search
 import { Card, Table, Td, Th } from '@rems/ui/components/ui/primitives';
 import { Button } from '@rems/ui/components/ui/button';
 import { useAuth } from '@rems/ui/auth/AuthProvider';
+import { TabBar, TabPanel, type TabItem } from '@rems/ui/components/common/Tabs';
 import { RegisterCompanyDialog } from './CompanyAdminPages';
 import { useDebounced } from '@rems/ui/hooks/useDebounced';
-import { cn, formatDate } from '@rems/ui/lib/utils';
+import { formatDate } from '@rems/ui/lib/utils';
 import { api, qs } from '@rems/ui/services/api';
 
 const PAGE_SIZE = 20;
@@ -26,9 +27,9 @@ export function CompaniesPage() {
   });
   const pendingCount = pending.data?.data.length ?? 0;
 
-  const tabs: { key: View; label: string; icon: typeof Building2; count?: number }[] = [
+  const tabs: TabItem<View>[] = [
     { key: 'active', label: 'Companies', icon: Building2 },
-    { key: 'closure', label: 'Closure requests', icon: DoorClosed, count: pendingCount },
+    { key: 'closure', label: 'Closure requests', icon: DoorClosed, badge: pendingCount, badgeTone: 'amber' },
     { key: 'deleted', label: 'Deleted', icon: Trash2 },
   ];
 
@@ -46,25 +47,10 @@ export function CompaniesPage() {
         }
       />
       <RegisterCompanyDialog open={registering} onClose={() => setRegistering(false)} />
-      <div className="mb-4 flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-white p-1 sm:inline-flex" role="tablist">
-        {tabs.map((t) => (
-          <button
-            key={t.key}
-            role="tab"
-            aria-selected={view === t.key}
-            onClick={() => setParams(t.key === 'active' ? {} : { view: t.key })}
-            className={cn(
-              'flex items-center gap-2 rounded-md px-3.5 py-1.5 text-sm font-medium transition',
-              view === t.key ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-            )}
-          >
-            <t.icon className="size-4" />
-            {t.label}
-            {!!t.count && <span className="rounded-full bg-amber-500 px-1.5 text-[0.7rem] font-semibold leading-5 text-white">{t.count}</span>}
-          </button>
-        ))}
-      </div>
-      {view === 'closure' ? <ClosureRequests /> : <CompanyList key={view} archived={view === 'deleted'} />}
+      <TabBar tabs={tabs} value={view} onChange={(k) => setParams(k === 'active' ? {} : { view: k })} variant="pill" ariaLabel="Company lists" className="mb-4" />
+      <TabPanel tabKey={view} order={tabs.map((t) => t.key)}>
+        {view === 'closure' ? <ClosureRequests /> : <CompanyList key={view} archived={view === 'deleted'} />}
+      </TabPanel>
     </>
   );
 }
