@@ -22,12 +22,18 @@ export function normalizeHost(hostname: string | undefined): string {
   return (hostname ?? '').trim().toLowerCase().replace(/\.$/, '');
 }
 
-export type HostLookup = { kind: 'platform' } | { kind: 'slug'; slug: string } | { kind: 'domain'; hostname: string };
+export type HostLookup =
+  | { kind: 'platform' }
+  | { kind: 'reseller' }
+  | { kind: 'slug'; slug: string }
+  | { kind: 'domain'; hostname: string };
 
 /** Pure mapping from a host (+ optional dev header) to what must be looked up. */
 export function classifyHost(host: string, devTenantSlug: string | undefined): HostLookup {
   // The Super Admin panel host is always the platform – the dev tenant header never applies there.
   if (host === `admin.${root}`) return { kind: 'platform' };
+  // Reseller portal. "partners" is a reserved subdomain, so no company can claim it.
+  if (host === `partners.${root}`) return { kind: 'reseller' };
   if (platformHosts.has(host)) {
     return devTenantSlug ? { kind: 'slug', slug: devTenantSlug.trim().toLowerCase() } : { kind: 'platform' };
   }
@@ -48,6 +54,10 @@ export const resolveTenant: RequestHandler = async (req, _res, next) => {
 
   if (lookup.kind === 'platform') {
     req.tenant = { kind: 'PLATFORM' };
+    return next();
+  }
+  if (lookup.kind === 'reseller') {
+    req.tenant = { kind: 'RESELLER', resellerId: null };
     return next();
   }
   if (lookup.kind === 'slug' && !SLUG.test(lookup.slug)) throw tenantNotFound();

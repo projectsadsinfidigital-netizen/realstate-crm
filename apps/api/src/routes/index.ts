@@ -6,7 +6,9 @@
  *   ├── GET /plans                          public pricing (any host)
  *   ├── POST /auth/register                 public company sign-up (platform host)
  *   ├── /auth/me                            both contexts
+ *   ├── /partners/plans, /partners/apply      public partner packages + application
  *   ├── company host  → authenticate → subscriptionGuard → company modules
+ *   ├── partners host → authenticateReseller → reseller portal
  *   └── platform host → authenticate → Super Admin modules
  */
 import { Router, type RequestHandler } from 'express';
@@ -42,6 +44,9 @@ import { notificationsRouter } from '../modules/notifications/notifications.rout
 import { portalRouter } from '../modules/portal/portal.routes.js';
 import { remindersRouter } from '../modules/finance/reminders.routes.js';
 import { searchRouter } from '../modules/search/search.routes.js';
+import { platformResellersRouter } from '../modules/resellers/platform-resellers.routes.js';
+import { resellerPortalRouter } from '../modules/resellers/portal.routes.js';
+import { publicPartnersRouter } from '../modules/resellers/public.routes.js';
 
 const health: RequestHandler = async (_req, res) => {
   try {
@@ -91,6 +96,7 @@ platformApi.use(authenticate);
 platformApi.use('/companies', companiesRouter);
 platformApi.use('/plans', platformPlansRouter); // POST /plans, PATCH /plans/:id
 platformApi.use('/platform/plans', platformPlansRouter); // GET – all plans incl. inactive
+platformApi.use('/platform/resellers', platformResellersRouter);
 platformApi.use('/platform', platformRouter);
 platformApi.use('/audit-logs', platformAuditRouter);
 
@@ -101,8 +107,13 @@ export function apiRouter() {
   api.use(invalidateAuthCacheOnWrite);
   api.use(resolveTenant);
   api.use('/plans', publicPlansRouter); // GET only; other methods fall through to the platform router
+  api.use('/partners', publicPartnersRouter); // public partner packages + application
   api.use('/auth', registrationRouter);
   api.use('/auth', authRouter);
-  api.use((req, res, next) => (req.tenant?.kind === 'COMPANY' ? companyApi : platformApi)(req, res, next));
+  api.use((req, res, next) => {
+    const kind = req.tenant?.kind;
+    const target = kind === 'COMPANY' ? companyApi : kind === 'RESELLER' ? resellerPortalRouter : platformApi;
+    return target(req, res, next);
+  });
   return api;
 }

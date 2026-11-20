@@ -74,6 +74,8 @@ export const RESERVED_SLUGS = [
   'www', 'api', 'app', 'admin', 'super-admin', 'superadmin', 'platform', 'mail', 'email', 'smtp',
   'support', 'help', 'docs', 'status', 'billing', 'static', 'assets', 'cdn', 'auth', 'login',
   'register', 'signup', 'dashboard', 'test', 'demo', 'staging', 'dev',
+  // Reseller portal host (partners.<root>)
+  'partners', 'partner', 'reseller', 'resellers',
 ];
 
 // ------------------------------------------------------------------ generic

@@ -15,7 +15,7 @@ import type { RequestHandler } from 'express';
 import { OWNER_ONLY_PERMISSIONS, OWNER_PERMISSION_KEYS, type PermissionKey } from '@rems/shared-types';
 import { db, type Tx } from '../shared/db.js';
 import { cached } from '../shared/auth-cache.js';
-import { forbidden, unauthorized } from '../shared/errors.js';
+import { AppError, forbidden, unauthorized } from '../shared/errors.js';
 import { NO_BROKER_PROFILE, runWithScope } from '../shared/request-scope.js';
 import { verifyAccessToken } from '../modules/auth/token-verifier.js';
 import { summarize } from '../modules/subscriptions/access.js';
@@ -48,6 +48,8 @@ const ownerOnly = new Set<string>(OWNER_ONLY_PERMISSIONS);
 export const authenticate: RequestHandler = async (req, _res, next) => {
   const tenant = req.tenant;
   if (!tenant) throw new Error('resolveTenant must run before authenticate');
+  // The reseller portal has its own sign-in (authenticateReseller) – never platform or company access.
+  if (tenant.kind === 'RESELLER') throw new AppError(404, 'ROUTE_NOT_FOUND', `No route for ${req.method} ${req.path}`);
 
   const token = bearer(req.get('authorization'));
   if (!token) throw unauthorized();
@@ -148,14 +150,18 @@ export const authenticate: RequestHandler = async (req, _res, next) => {
   runWithScope({ brokerId, actorUserId: user.id }, () => next());
 };
 
-/** Subscription summary; a company whose reseller is not ACTIVE is read-only (data is kept). */
+/**
+ * Subscription summary. A company managed by a reseller is billed by that reseller, so its access
+ * follows the reseller (decided 2026-11-20): FULL while the reseller is ACTIVE, READ_ONLY otherwise
+ * (data is kept). Direct companies keep their own platform subscription.
+ */
 function companyAccess(
   subscription: Parameters<typeof summarize>[0],
   resellerStatus: string | null,
   graceDays: number,
 ) {
   const summary = summarize(subscription, new Date(), graceDays);
-  if (resellerStatus && resellerStatus !== 'ACTIVE') summary.access = 'READ_ONLY';
+  if (resellerStatus) summary.access = resellerStatus === 'ACTIVE' ? 'FULL' : 'READ_ONLY';
   return summary;
 }
 

@@ -39,6 +39,41 @@ export async function createDefaultRoles(tx: Tx, companyId: string) {
   return ids;
 }
 
+export interface NewCompany {
+  name: string;
+  slug: string;
+  email: string;
+  phone: string | null;
+  city: string | null;
+  ownerName: string;
+  ownerAuthUserId: string;
+  now: Date;
+}
+
+/**
+ * Creates an ACTIVE company with its built-in roles, default commission setup and owner user
+ * (no subscription). Runs in the caller's (system-mode) transaction.
+ */
+export async function createCompanyWithOwner(tx: Tx, input: NewCompany) {
+  const company = await tx.company.create({
+    data: { name: input.name, slug: input.slug, email: input.email, phone: input.phone, city: input.city, status: 'ACTIVE' },
+  });
+  const roles = await createDefaultRoles(tx, company.id);
+  await createDefaultCommissionSetup(tx, company.id, input.now);
+  const user = await tx.user.create({
+    data: { companyId: company.id, authUserId: input.ownerAuthUserId, email: input.email, fullName: input.ownerName, phone: input.phone },
+  });
+  // The person who registers the company is its owner (set before the OWNER role – a trigger checks this).
+  await tx.company.update({ where: { id: company.id }, data: { ownerUserId: user.id } });
+  await tx.userRole.create({ data: { userId: user.id, roleId: roles.get('OWNER')! } });
+  return { company, user };
+}
+
+/** Taken by a company, or reserved (platform names, previous addresses of other companies). */
+export async function isSlugTaken(tx: Tx, slug: string) {
+  return (await tx.company.count({ where: { slug } })) + (await tx.reservedSubdomain.count({ where: { label: slug } })) > 0;
+}
+
 /**
  * Registers a company with its owner and a trial subscription.
  *  - self-service (public sign-up): the email must not already have an account
@@ -69,17 +104,16 @@ export async function registerCompany(req: Request, input: RegisterCompanyInput,
   const now = new Date();
   try {
     return await db.system(async (tx) => {
-      const company = await tx.company.create({
-        data: { name: input.companyName, slug: input.slug, email: input.email, phone: input.phone, status: 'ACTIVE' },
+      const { company } = await createCompanyWithOwner(tx, {
+        name: input.companyName,
+        slug: input.slug,
+        email: input.email,
+        phone: input.phone ?? null,
+        city: null,
+        ownerName: input.adminName,
+        ownerAuthUserId: authUserId!,
+        now,
       });
-      const roles = await createDefaultRoles(tx, company.id);
-      await createDefaultCommissionSetup(tx, company.id, now);
-      const user = await tx.user.create({
-        data: { companyId: company.id, authUserId: authUserId!, email: input.email, fullName: input.adminName, phone: input.phone },
-      });
-      // The person who registers the company is its owner (set before the OWNER role – a trigger checks this).
-      await tx.company.update({ where: { id: company.id }, data: { ownerUserId: user.id } });
-      await tx.userRole.create({ data: { userId: user.id, roleId: roles.get('OWNER')! } });
 
       if (settings.trialDays > 0) {
         const trialEnd = new Date(now.getTime() + settings.trialDays * DAY);

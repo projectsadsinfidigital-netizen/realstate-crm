@@ -1,3 +1,6 @@
+import { z } from 'zod';
+import { BILLING_CYCLES } from './enums.js';
+import { RESERVED_SLUGS, SLUG_PATTERN } from './schemas.js';
 /** Reseller (white-label partner) module – values shared by the API and the frontends. */
 
 export const RESELLER_STATUSES = ['PENDING', 'ACTIVE', 'SUSPENDED', 'REJECTED', 'CANCELLED'] as const;
@@ -43,4 +46,209 @@ export interface ResellerSession {
   role: ResellerUserRole;
   email: string;
   fullName: string;
+}
+
+// ------------------------------------------------------------------ request schemas
+
+const text = (min: number, max: number) => z.string().trim().min(min).max(max);
+const optional = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .optional()
+    .nullable()
+    .transform((v) => (v === '' || v === undefined ? null : v));
+const emailField = z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address.')).pipe(z.string().max(160));
+const password = z.string().min(8, 'At least 8 characters.').max(72);
+const phone = z.string().trim().regex(/^[+0-9 ()-]{7,20}$/, 'Enter a valid phone number.');
+const companySlug = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(SLUG_PATTERN, '3–32 lowercase letters, digits or hyphens; must start and end with a letter or digit.')
+  .refine((s) => !RESERVED_SLUGS.includes(s), 'This address is reserved.');
+const gstin = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[0-9]{2}[A-Z0-9]{10}[0-9A-Z]{3}$/, 'Enter a valid 15-character GSTIN.')
+  .optional()
+  .nullable()
+  .or(z.literal('').transform(() => null));
+const pan = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'Enter a valid PAN (e.g. ABCDE1234F).')
+  .optional()
+  .nullable()
+  .or(z.literal('').transform(() => null));
+const reason = text(3, 500);
+
+/** Public "Become a partner" application. */
+export const partnerApplicationSchema = z.object({
+  businessName: text(2, 120),
+  contactName: text(2, 100),
+  email: emailField,
+  phone,
+  password,
+  city: text(2, 80),
+  state: optional(80),
+  gstin,
+  pan,
+  expectedCompanies: z.coerce.number().int().min(1).max(10_000),
+  message: optional(1000),
+});
+export type PartnerApplicationInput = z.infer<typeof partnerApplicationSchema>;
+
+/** Reseller portal: register a builder company. */
+export const resellerCreateCompanySchema = z.object({
+  companyName: text(2, 120),
+  slug: companySlug,
+  city: optional(80),
+  ownerName: text(2, 100),
+  ownerEmail: emailField,
+  ownerPhone: optional(20),
+  /** Initial owner password (ignored when the email already has a login). */
+  ownerPassword: password,
+});
+export type ResellerCreateCompanyInput = z.infer<typeof resellerCreateCompanySchema>;
+
+export const resellerCompanyStatusSchema = z.object({ status: z.enum(['ACTIVE', 'SUSPENDED']), reason: optional(500) });
+
+export const resellerInviteSchema = z.object({
+  fullName: text(2, 100),
+  email: emailField,
+  phone: optional(20),
+  password,
+  role: z.enum(RESELLER_USER_ROLES),
+  companyIds: z.array(z.uuid()).max(500).default([]),
+});
+export type ResellerInviteInput = z.infer<typeof resellerInviteSchema>;
+
+export const resellerTeamUpdateSchema = z
+  .object({
+    fullName: text(2, 100).optional(),
+    phone: optional(20),
+    role: z.enum(RESELLER_USER_ROLES).optional(),
+    status: z.enum(['ACTIVE', 'DISABLED']).optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), 'Nothing to change.');
+
+export const resellerAssignmentsSchema = z.object({ companyIds: z.array(z.uuid()).max(500) });
+
+export const resellerProfileSchema = z
+  .object({
+    name: text(2, 120).optional(),
+    legalName: optional(160),
+    phone: optional(20),
+    gstin,
+    pan,
+    address: optional(300),
+    city: optional(80),
+    state: optional(80),
+    pincode: z.string().trim().regex(/^[0-9]{6}$/, 'Enter a 6-digit PIN code.').optional().nullable(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), 'Nothing to change.');
+
+/** Super Admin: create a reseller directly (skips the application). */
+export const platformCreateResellerSchema = z.object({
+  businessName: text(2, 120),
+  contactName: text(2, 100),
+  email: emailField,
+  phone: optional(20),
+  password,
+  city: optional(80),
+  planCode: text(2, 40),
+  billingCycle: z.enum(BILLING_CYCLES).default('MONTHLY'),
+  /** Start with the free trial (default) or as a paying partner straight away. */
+  startWithTrial: z.boolean().default(true),
+});
+export type PlatformCreateResellerInput = z.infer<typeof platformCreateResellerSchema>;
+
+export const approveResellerSchema = z.object({
+  planCode: text(2, 40),
+  billingCycle: z.enum(BILLING_CYCLES).default('MONTHLY'),
+  startWithTrial: z.boolean().default(true),
+});
+export type ApproveResellerInput = z.infer<typeof approveResellerSchema>;
+
+export const resellerReasonSchema = z.object({ reason });
+export const attachCompanySchema = z.object({ companyId: z.uuid(), note: optional(300) });
+export const moveCompanySchema = z.object({ toResellerId: z.uuid().nullable(), reason });
+
+// ------------------------------------------------------------------ DTOs
+export interface ResellerPlanDto {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  includedCompanies: number | null;
+  monthlyPrice: string;
+  annualPrice: string;
+  extraCompanyPrice: string;
+  currency: string;
+  isCustom: boolean;
+  isFeatured: boolean;
+  features: string[];
+}
+
+export interface ResellerLicenceDto {
+  planCode: string;
+  planName: string;
+  status: string;
+  billingCycle: string;
+  includedCompanies: number | null;
+  extraCompanyPrice: string;
+  currentPeriodEnd: string;
+  trialEndsAt: string | null;
+  /** Companies currently counted (archived excluded). */
+  companiesUsed: number;
+  /** Companies beyond the package (billed as extras). */
+  extraCompanies: number;
+  /** Trial accounts can add at most this many companies. */
+  trialCompanyLimit: number | null;
+}
+
+export interface ResellerCompanyDto {
+  id: string;
+  name: string;
+  slug: string;
+  status: string;
+  city: string | null;
+  createdAt: string;
+  attachedAt: string;
+  ownerName: string | null;
+  ownerEmail: string | null;
+  usersCount: number;
+  projectsCount: number;
+  propertiesCount: number;
+}
+
+export interface ResellerTeamMemberDto {
+  id: string;
+  email: string;
+  fullName: string;
+  phone: string | null;
+  role: ResellerUserRole;
+  status: string;
+  isOwner: boolean;
+  companyIds: string[];
+  createdAt: string;
+}
+
+export interface ResellerListItemDto {
+  id: string;
+  slug: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  city: string | null;
+  status: ResellerStatus;
+  expectedCompanies: number | null;
+  companies: number;
+  plan: { code: string; name: string } | null;
+  subscriptionStatus: string | null;
+  createdAt: string;
 }

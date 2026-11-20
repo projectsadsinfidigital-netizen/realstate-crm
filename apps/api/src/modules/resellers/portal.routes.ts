@@ -1,0 +1,173 @@
+/**
+ * Reseller portal API (host partners.<root>; verified reseller domains in Phase 4).
+ *
+ *   GET   /me                       session + licence           any status
+ *   GET   /dashboard                usage, company counts       any status (companies need ACTIVE)
+ *   GET   /plans                    partner packages
+ *   GET   /profile  PATCH /profile  reseller profile            PATCH: admin, ACTIVE or PENDING
+ *   GET   /companies                companies (staff: assigned) ACTIVE
+ *   POST  /companies                register a builder          ACTIVE
+ *   GET   /companies/:id
+ *   POST  /companies/:id/status     pause / resume              admin
+ *   GET   /team   POST /team        team                        POST: admin
+ *   PATCH /team/:id   PUT /team/:id/companies                   admin
+ *   GET   /activity                 reseller audit log          admin
+ */
+import { Router, type Request, type Response } from 'express';
+import {
+  paginationQuerySchema,
+  resellerAssignmentsSchema,
+  resellerCompanyStatusSchema,
+  resellerCreateCompanySchema,
+  resellerInviteSchema,
+  resellerProfileSchema,
+  resellerTeamUpdateSchema,
+  uuidParamSchema,
+} from '@rems/shared-types';
+import { db } from '../../shared/db.js';
+import { AppError } from '../../shared/errors.js';
+import { parse } from '../../shared/validation.js';
+import { authenticateReseller, requireActiveReseller, requireResellerAdmin, resellerOf } from './reseller-auth.js';
+import { licenceSummary, toPlanDto, writeResellerAudit } from './reseller-common.js';
+import {
+  createCompany,
+  getCompany,
+  inviteMember,
+  listCompanies,
+  setAssignments,
+  setCompanyStatus,
+  team,
+  updateMember,
+} from './portal.service.js';
+
+export const resellerPortalRouter = Router();
+resellerPortalRouter.use(authenticateReseller);
+
+resellerPortalRouter.get('/me', async (req: Request, res: Response) => {
+  const r = resellerOf(req);
+  const licence = await db.system((tx) => licenceSummary(tx, r.resellerId));
+  res.json({ ...r, licence });
+});
+
+resellerPortalRouter.get('/dashboard', async (req: Request, res: Response) => {
+  const r = resellerOf(req);
+  const licence = await db.system((tx) => licenceSummary(tx, r.resellerId));
+  const companies = r.resellerStatus === 'ACTIVE' ? await db.reseller(r.resellerUserId, listCompanies) : [];
+  const byStatus = companies.reduce<Record<string, number>>((acc, c) => ({ ...acc, [c.status]: (acc[c.status] ?? 0) + 1 }), {});
+  const nextPlan =
+    licence && licence.includedCompanies !== null && licence.extraCompanies > 0
+      ? await db.system((tx) =>
+          tx.resellerPlan.findFirst({
+            where: { status: 'ACTIVE', isPublic: true, isCustom: false, includedCompanies: { gte: licence.companiesUsed } },
+            orderBy: { includedCompanies: 'asc' },
+          }),
+        )
+      : null;
+  res.json({
+    reseller: { id: r.resellerId, name: r.resellerName, status: r.resellerStatus },
+    licence,
+    companies: { total: companies.length, byStatus },
+    recentCompanies: companies.slice(0, 5),
+    /** Shown when extras are being billed and a bigger package exists. */
+    upgradeSuggestion: nextPlan ? toPlanDto(nextPlan) : null,
+  });
+});
+
+resellerPortalRouter.get('/plans', async (_req: Request, res: Response) => {
+  const plans = await db.system((tx) => tx.resellerPlan.findMany({ where: { status: 'ACTIVE', isPublic: true }, orderBy: { sortOrder: 'asc' } }));
+  res.json({ data: plans.map(toPlanDto) });
+});
+
+// ---------------------------------------------------------------- profile
+const profileSelect = {
+  id: true, slug: true, name: true, legalName: true, email: true, phone: true, gstin: true, pan: true,
+  address: true, city: true, state: true, pincode: true, status: true, createdAt: true, approvedAt: true,
+} as const;
+
+resellerPortalRouter.get('/profile', async (req: Request, res: Response) => {
+  const r = resellerOf(req);
+  res.json(await db.reseller(r.resellerUserId, (tx) => tx.reseller.findFirstOrThrow({ select: profileSelect })));
+});
+
+resellerPortalRouter.patch('/profile', requireResellerAdmin, async (req: Request, res: Response) => {
+  const r = resellerOf(req);
+  if (r.resellerStatus === 'SUSPENDED') throw new AppError(403, 'RESELLER_NOT_ACTIVE', 'Your partner account is suspended.');
+  const input = parse(resellerProfileSchema, req.body);
+  const data = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
+  // PENDING resellers edit through system mode (RLS lets only ACTIVE admins write); fields are whitelisted above.
+  const run = r.resellerStatus === 'ACTIVE' ? db.reseller.bind(db, r.resellerUserId) : db.system.bind(db);
+  const updated = await run(async (tx) => {
+    const row = await tx.reseller.update({ where: { id: r.resellerId }, data, select: profileSelect });
+    await writeResellerAudit(tx, req, { resellerId: r.resellerId, action: 'RESELLER_PROFILE_UPDATED', entityType: 'Reseller', entityId: r.resellerId, metadata: data });
+    return row;
+  });
+  res.json(updated);
+});
+
+// ---------------------------------------------------------------- companies
+resellerPortalRouter.get('/companies', requireActiveReseller, async (req: Request, res: Response) => {
+  res.json({ data: await db.reseller(resellerOf(req).resellerUserId, listCompanies) });
+});
+
+resellerPortalRouter.post('/companies', requireActiveReseller, async (req: Request, res: Response) => {
+  const input = parse(resellerCreateCompanySchema, req.body);
+  res.status(201).json(await createCompany(req, input));
+});
+
+resellerPortalRouter.get('/companies/:id', requireActiveReseller, async (req: Request, res: Response) => {
+  const { id } = parse(uuidParamSchema, req.params);
+  res.json(await db.reseller(resellerOf(req).resellerUserId, (tx) => getCompany(tx, id)));
+});
+
+resellerPortalRouter.post('/companies/:id/status', requireActiveReseller, requireResellerAdmin, async (req: Request, res: Response) => {
+  const { id } = parse(uuidParamSchema, req.params);
+  const input = parse(resellerCompanyStatusSchema, req.body);
+  res.json(await setCompanyStatus(req, id, input.status, input.reason));
+});
+
+// ---------------------------------------------------------------- team
+resellerPortalRouter.get('/team', requireActiveReseller, async (req: Request, res: Response) => {
+  res.json({ data: await team(req) });
+});
+
+resellerPortalRouter.post('/team', requireActiveReseller, requireResellerAdmin, async (req: Request, res: Response) => {
+  res.status(201).json(await inviteMember(req, parse(resellerInviteSchema, req.body)));
+});
+
+resellerPortalRouter.patch('/team/:id', requireActiveReseller, requireResellerAdmin, async (req: Request, res: Response) => {
+  const { id } = parse(uuidParamSchema, req.params);
+  res.json(await updateMember(req, id, parse(resellerTeamUpdateSchema, req.body)));
+});
+
+resellerPortalRouter.put('/team/:id/companies', requireActiveReseller, requireResellerAdmin, async (req: Request, res: Response) => {
+  const { id } = parse(uuidParamSchema, req.params);
+  res.json(await setAssignments(req, id, parse(resellerAssignmentsSchema, req.body).companyIds));
+});
+
+// ---------------------------------------------------------------- activity
+resellerPortalRouter.get('/activity', requireActiveReseller, requireResellerAdmin, async (req: Request, res: Response) => {
+  const q = parse(paginationQuerySchema, req.query);
+  const r = resellerOf(req);
+  const [rows, total] = await db.reseller(r.resellerUserId, (tx) =>
+    Promise.all([
+      tx.resellerAuditLog.findMany({ orderBy: { createdAt: 'desc' }, skip: (q.page - 1) * q.pageSize, take: q.pageSize }),
+      tx.resellerAuditLog.count(),
+    ]),
+  );
+  res.json({
+    data: rows.map((a) => ({
+      id: a.id,
+      action: a.action,
+      entityType: a.entityType,
+      entityId: a.entityId,
+      companyId: a.companyId,
+      actorType: a.actorType,
+      actorEmail: a.actorEmail,
+      metadata: a.metadata,
+      createdAt: a.createdAt.toISOString(),
+    })),
+    page: q.page,
+    pageSize: q.pageSize,
+    total,
+  });
+});

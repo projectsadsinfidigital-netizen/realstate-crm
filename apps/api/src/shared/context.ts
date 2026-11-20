@@ -1,8 +1,17 @@
-import type { CompanyStatus, MemberKind, PermissionKey, SubscriptionSummary } from '@rems/shared-types';
+import type {
+  CompanyStatus,
+  MemberKind,
+  PermissionKey,
+  ResellerStatus,
+  ResellerUserRole,
+  SubscriptionSummary,
+} from '@rems/shared-types';
 
 /** Who the request is for – resolved from the host name, never from the request body. */
 export type TenantContext =
   | { kind: 'PLATFORM' }
+  /** Reseller portal (partners.<root>). Phase 4 adds verified reseller domains (resellerId set). */
+  | { kind: 'RESELLER'; resellerId: string | null }
   | { kind: 'COMPANY'; company: { id: string; name: string; slug: string; status: CompanyStatus } };
 
 /** Verified claims from the Supabase access token. */
@@ -31,6 +40,19 @@ export interface Actor {
   partner?: { resellerUserId: string; resellerId: string; resellerName: string };
 }
 
+/** A reseller user in the reseller portal (resolved from the token + database only). */
+export interface ResellerActor {
+  resellerUserId: string;
+  resellerId: string;
+  resellerName: string;
+  resellerSlug: string;
+  resellerStatus: ResellerStatus;
+  role: ResellerUserRole;
+  isOwner: boolean;
+  email: string;
+  fullName: string;
+}
+
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
@@ -40,6 +62,8 @@ declare global {
       auth?: AuthClaims;
       actor?: Actor;
       subscription?: SubscriptionSummary;
+      /** Signed-in reseller user (reseller portal only). */
+      reseller?: ResellerActor;
     }
   }
 }

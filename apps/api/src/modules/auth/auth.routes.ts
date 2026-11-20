@@ -21,7 +21,8 @@ authRouter.get('/me', authenticate, (req, res) => {
   const body: MeResponse = {
     user: { id: actor.userId, email: actor.email, fullName: actor.fullName, status: 'ACTIVE' },
     company: tenant.kind === 'COMPANY' ? tenant.company : null,
-    context: tenant.kind,
+    // authenticate refuses the reseller host, so only these two contexts reach here.
+    context: tenant.kind === 'COMPANY' ? 'COMPANY' : 'PLATFORM',
     roles: actor.roles,
     memberKind: actor.memberKind,
     isOwner: actor.isOwner,

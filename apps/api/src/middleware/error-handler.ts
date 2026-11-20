@@ -24,11 +24,45 @@ function mapPrismaError(err: Prisma.PrismaClientKnownRequestError): AppError | n
   }
 }
 
+/**
+ * Business rules enforced by database triggers raise "CODE: message". These are expected
+ * outcomes (409 / 403), not server errors – pass the code and message through.
+ */
+const DB_GUARD_CODES: Record<string, number> = {
+  SELF_ROLE_CHANGE: 403,
+  RESELLER_LOCKED: 403,
+  RESELLER_ASSIGNMENT_LOCKED: 403,
+  PARTNER_USER_LOCKED: 403,
+  DOCUMENT_REVIEW_LOCKED: 403,
+  DOMAIN_VERIFICATION_SERVER_ONLY: 403,
+  APPEND_ONLY: 403,
+  RESELLER_COMPANY_STATUS: 409,
+  RESELLER_OWNER_PROTECTED: 409,
+  RESELLER_NOT_ACTIVE: 409,
+  RESELLER_LINK_LOCKED: 409,
+  COMPANY_NOT_IN_RESELLER: 409,
+  COMPANY_ARCHIVED: 409,
+  TRIAL_COMPANY_LIMIT: 409,
+  HOSTNAME_TAKEN: 409,
+  DOMAIN_LOCKED: 409,
+  INVOICE_LOCKED: 409,
+};
+const DB_GUARD_PATTERN = new RegExp(`\\b(${Object.keys(DB_GUARD_CODES).join('|')}): ([^\\n"]+)`);
+
+function mapDbGuardError(err: unknown): AppError | null {
+  const message = err instanceof Error ? err.message : '';
+  const m = DB_GUARD_PATTERN.exec(message);
+  if (!m) return null;
+  return new AppError(DB_GUARD_CODES[m[1]!]!, m[1]!, m[2]!.trim().replace(/\.?$/, '.'));
+}
+
 export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   let appErr: AppError | null = null;
 
   if (err instanceof AppError) appErr = err;
-  else if (err instanceof Prisma.PrismaClientKnownRequestError) appErr = mapPrismaError(err);
+  else if ((appErr = mapDbGuardError(err))) {
+    // mapped
+  } else if (err instanceof Prisma.PrismaClientKnownRequestError) appErr = mapPrismaError(err);
   else if (err?.type === 'entity.parse.failed') appErr = new AppError(400, 'INVALID_JSON', 'Malformed JSON body.');
   else if (err?.type === 'entity.too.large') appErr = new AppError(413, 'PAYLOAD_TOO_LARGE', 'Request body too large.');
 
