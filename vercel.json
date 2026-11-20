@@ -3,5 +3,6 @@
   "installCommand": "npm install",
   "buildCommand": "npm run build -w @rems/shared-types && npm run build -w @rems/marketing",
   "outputDirectory": "apps/marketing/dist",
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }],
+  "git": { "deploymentEnabled": { "main": false } }
 }
