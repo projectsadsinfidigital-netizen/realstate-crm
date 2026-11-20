@@ -59,7 +59,7 @@ export const authenticate: RequestHandler = async (req, _res, next) => {
   const scope = tenant.kind === 'COMPANY' ? 'COMPANY' : 'PLATFORM';
   const companyId = tenant.kind === 'COMPANY' ? tenant.company.id : null;
 
-  const { user, subscription, ownerUserId, resellerStatus } = await cached(
+  const { user, subscription, ownerUserId, reseller } = await cached(
     `actor:${companyId ?? 'platform'}:${claims.authUserId}`,
     () =>
       tenant.kind === 'COMPANY'
@@ -75,19 +75,29 @@ export const authenticate: RequestHandler = async (req, _res, next) => {
             ownerUserId:
               (await tx.company.findUnique({ where: { id: tenant.company.id }, select: { ownerUserId: true } }))
                 ?.ownerUserId ?? null,
-            resellerStatus:
+            reseller:
               (
                 await tx.resellerAgency.findFirst({
                   where: { companyId: tenant.company.id, detachedAt: null },
-                  select: { reseller: { select: { status: true } } },
+                  select: {
+                    reseller: {
+                      select: {
+                        status: true,
+                        name: true,
+                        email: true,
+                        phone: true,
+                        branding: { select: { displayName: true, supportEmail: true, supportPhone: true, supportWhatsapp: true } },
+                      },
+                    },
+                  },
                 })
-              )?.reseller.status ?? null,
+              )?.reseller ?? null,
           }))
         : db.system(async (tx) => ({
             user: await findUser(tx, null, claims.authUserId),
             subscription: null,
             ownerUserId: null,
-            resellerStatus: null,
+            reseller: null,
           })),
   );
 
@@ -97,7 +107,7 @@ export const authenticate: RequestHandler = async (req, _res, next) => {
     const partner = await resolvePartnerAccess(req, tenant.company.id, claims.authUserId);
     if (partner) {
       req.actor = partner.actor;
-      req.subscription = companyAccess(subscription, resellerStatus, (await getSettings()).graceDays);
+      req.subscription = companyAccess(subscription, reseller, (await getSettings()).graceDays);
       return runWithScope({ brokerId: null, actorUserId: partner.actor.userId, resellerUserId: partner.resellerUserId }, () =>
         next(),
       );
@@ -145,7 +155,7 @@ export const authenticate: RequestHandler = async (req, _res, next) => {
     isOwner,
     brokerId: user.brokerProfile?.id ?? null,
   };
-  if (tenant.kind === 'COMPANY') req.subscription = companyAccess(subscription, resellerStatus, (await getSettings()).graceDays);
+  if (tenant.kind === 'COMPANY') req.subscription = companyAccess(subscription, reseller, (await getSettings()).graceDays);
   // Everything after this point (and every db.*() it makes) runs in the actor's data scope.
   runWithScope({ brokerId, actorUserId: user.id }, () => next());
 };
@@ -155,13 +165,25 @@ export const authenticate: RequestHandler = async (req, _res, next) => {
  * follows the reseller (decided 2026-11-20): FULL while the reseller is ACTIVE, READ_ONLY otherwise
  * (data is kept). Direct companies keep their own platform subscription.
  */
-function companyAccess(
-  subscription: Parameters<typeof summarize>[0],
-  resellerStatus: string | null,
-  graceDays: number,
-) {
+interface ManagingReseller {
+  status: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  branding: { displayName: string | null; supportEmail: string | null; supportPhone: string | null; supportWhatsapp: string | null } | null;
+}
+
+function companyAccess(subscription: Parameters<typeof summarize>[0], reseller: ManagingReseller | null, graceDays: number) {
   const summary = summarize(subscription, new Date(), graceDays);
-  if (resellerStatus) summary.access = resellerStatus === 'ACTIVE' ? 'FULL' : 'READ_ONLY';
+  if (reseller) {
+    summary.access = reseller.status === 'ACTIVE' ? 'FULL' : 'READ_ONLY';
+    summary.managedBy = {
+      resellerName: reseller.branding?.displayName ?? reseller.name,
+      supportEmail: reseller.branding?.supportEmail ?? reseller.email,
+      supportPhone: reseller.branding?.supportPhone ?? reseller.phone,
+      supportWhatsapp: reseller.branding?.supportWhatsapp ?? null,
+    };
+  }
   return summary;
 }
 

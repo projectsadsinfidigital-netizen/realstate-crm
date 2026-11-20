@@ -12,6 +12,8 @@
  *   GET   /team   POST /team        team                        POST: admin
  *   PATCH /team/:id   PUT /team/:id/companies                   admin
  *   GET   /activity                 reseller audit log          admin
+ *   GET   /invoices  /invoices/:id  licence invoices            admin (also while suspended)
+ *   GET   /notifications  POST /notifications/:id/read | read-all
  */
 import { Router, type Request, type Response } from 'express';
 import {
@@ -29,6 +31,7 @@ import { AppError } from '../../shared/errors.js';
 import { parse } from '../../shared/validation.js';
 import { authenticateReseller, requireActiveReseller, requireResellerAdmin, resellerOf } from './reseller-auth.js';
 import { licenceSummary, toPlanDto, writeResellerAudit } from './reseller-common.js';
+import { notFoundInvoice, toInvoiceDto } from './billing.service.js';
 import {
   createCompany,
   getCompany,
@@ -142,6 +145,53 @@ resellerPortalRouter.patch('/team/:id', requireActiveReseller, requireResellerAd
 resellerPortalRouter.put('/team/:id/companies', requireActiveReseller, requireResellerAdmin, async (req: Request, res: Response) => {
   const { id } = parse(uuidParamSchema, req.params);
   res.json(await setAssignments(req, id, parse(resellerAssignmentsSchema, req.body).companyIds));
+});
+
+// ---------------------------------------------------------------- licence invoices (also while suspended)
+resellerPortalRouter.get('/invoices', requireResellerAdmin, async (req: Request, res: Response) => {
+  const q = parse(paginationQuerySchema, req.query);
+  const [rows, total] = await db.reseller(resellerOf(req).resellerUserId, (tx) =>
+    Promise.all([
+      tx.resellerInvoice.findMany({ orderBy: { issuedAt: 'desc' }, skip: (q.page - 1) * q.pageSize, take: q.pageSize }),
+      tx.resellerInvoice.count(),
+    ]),
+  );
+  res.json({ data: rows.map((r) => toInvoiceDto(r)), page: q.page, pageSize: q.pageSize, total });
+});
+
+resellerPortalRouter.get('/invoices/:id', requireResellerAdmin, async (req: Request, res: Response) => {
+  const { id } = parse(uuidParamSchema, req.params);
+  const inv = await db.reseller(resellerOf(req).resellerUserId, (tx) =>
+    tx.resellerInvoice.findUnique({ where: { id }, include: { items: true, payments: { orderBy: { createdAt: 'asc' } } } }),
+  );
+  if (!inv) throw notFoundInvoice();
+  res.json(toInvoiceDto(inv, true));
+});
+
+// ---------------------------------------------------------------- notifications
+resellerPortalRouter.get('/notifications', async (req: Request, res: Response) => {
+  const rows = await db.reseller(resellerOf(req).resellerUserId, (tx) =>
+    tx.resellerNotification.findMany({ orderBy: { createdAt: 'desc' }, take: 50 }),
+  );
+  res.json({
+    data: rows.map((n) => ({ id: n.id, type: n.type, title: n.title, body: n.body, link: n.link, readAt: n.readAt?.toISOString() ?? null, createdAt: n.createdAt.toISOString() })),
+    unread: rows.filter((n) => !n.readAt).length,
+  });
+});
+
+resellerPortalRouter.post('/notifications/read-all', async (req: Request, res: Response) => {
+  const n = await db.reseller(resellerOf(req).resellerUserId, (tx) =>
+    tx.resellerNotification.updateMany({ where: { readAt: null }, data: { readAt: new Date() } }),
+  );
+  res.json({ updated: n.count });
+});
+
+resellerPortalRouter.post('/notifications/:id/read', async (req: Request, res: Response) => {
+  const { id } = parse(uuidParamSchema, req.params);
+  const n = await db.reseller(resellerOf(req).resellerUserId, (tx) =>
+    tx.resellerNotification.updateMany({ where: { id, readAt: null }, data: { readAt: new Date() } }),
+  );
+  res.json({ updated: n.count });
 });
 
 // ---------------------------------------------------------------- activity

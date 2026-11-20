@@ -33,7 +33,8 @@ import { clearAuthCache } from '../../shared/auth-cache.js';
 import { parse } from '../../shared/validation.js';
 import { withPlatformAccess } from '../audit-logs/audit.service.js';
 import { db } from '../../shared/db.js';
-import { addDays, addPeriod, licenceSummary, resellerSettings, toPlanDto, uniqueResellerSlug, writeResellerAudit } from './reseller-common.js';
+import { reactivateReseller } from './billing.service.js';
+import { addDays, addPeriod, licenceSummary, resellerSettings, uniqueResellerSlug, writeResellerAudit } from './reseller-common.js';
 
 export const platformResellersRouter = Router();
 const read = requirePermission('platform:resellers:read');
@@ -114,6 +115,7 @@ async function resellerDetail(tx: Tx, id: string) {
     rejectionReason: r.rejectionReason,
     suspendedAt: r.suspendedAt?.toISOString() ?? null,
     suspensionReason: r.suspensionReason,
+    suspensionKind: r.suspensionKind,
     createdAt: r.createdAt.toISOString(),
     licence: await licenceSummary(tx, r.id),
     team: r.users.map((u) => ({ id: u.id, email: u.email, fullName: u.fullName, role: u.role, status: u.status, isOwner: u.id === r.ownerResellerUserId })),
@@ -222,7 +224,7 @@ function statusAction(
         throw new AppError(409, 'INVALID_STATUS', `A ${r.status.toLowerCase()} reseller cannot be ${action === 'reactivate' ? 'reactivated' : `${action}d`}.`);
       }
       const data = await run(tx, req, id, req.body);
-      await tx.reseller.update({ where: { id }, data });
+      if (Object.keys(data).length) await tx.reseller.update({ where: { id }, data });
       await writeResellerAudit(tx, req, { resellerId: id, action: `RESELLER_${action.toUpperCase()}`, entityType: 'Reseller', entityId: id, metadata: { from: r.status, body: (req.body ?? {}) as Prisma.InputJsonValue } });
       return resellerDetail(tx, id);
     });
@@ -241,11 +243,16 @@ statusAction('reject', ['PENDING'], async (_tx, _req, _id, body) => {
   const { reason } = parse(resellerReasonSchema, body);
   return { status: 'REJECTED', rejectedAt: new Date(), rejectionReason: reason };
 });
+// A MANUAL suspension is never lifted by a payment; only "reactivate" lifts it.
 statusAction('suspend', ['ACTIVE'], async (_tx, _req, _id, body) => {
   const { reason } = parse(resellerReasonSchema, body);
-  return { status: 'SUSPENDED', suspendedAt: new Date(), suspensionReason: reason };
+  return { status: 'SUSPENDED', suspendedAt: new Date(), suspensionReason: reason, suspensionKind: 'MANUAL' };
 });
-statusAction('reactivate', ['SUSPENDED'], async () => ({ status: 'ACTIVE', suspendedAt: null, suspensionReason: null }));
+// Done by the database (also restarts a lapsed licence period and invoices it).
+statusAction('reactivate', ['SUSPENDED'], async (tx, _req, id) => {
+  await reactivateReseller(tx, id);
+  return {};
+});
 
 // ---------------------------------------------------------------- companies
 async function currentLink(tx: Tx, companyId: string) {
@@ -298,8 +305,3 @@ platformResellersRouter.post('/companies/:id/move', manage, async (req: Request,
   res.json({ companyId, resellerId: input.toResellerId });
 });
 
-/** Partner packages (platform view incl. inactive) – editing arrives with billing (Phase 3). */
-platformResellersRouter.get('/plans/all', read, async (_req: Request, res: Response) => {
-  const plans = await db.system((tx) => tx.resellerPlan.findMany({ orderBy: { sortOrder: 'asc' } }));
-  res.json({ data: plans.map((p) => ({ ...toPlanDto(p), status: p.status, isPublic: p.isPublic })) });
-});

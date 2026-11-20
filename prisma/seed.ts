@@ -19,6 +19,7 @@ import {
   DEFAULT_ROLE_PERMISSIONS,
   PERMISSION_CATALOG,
   PLATFORM_ROLE_KEYS,
+  RESELLER_MESSAGE_RATE_DEFAULTS,
   RESELLER_SETTING_DEFAULTS,
   ROLE_LABELS,
   type CompanyRoleKey,
@@ -248,7 +249,7 @@ export async function runSeed(prisma: PrismaClient, opts: { log?: boolean } = {}
     sellerGstin: '',
     sellerAddress: '',
   };
-  const resellerSettings = RESELLER_SETTING_DEFAULTS as unknown as Record<string, Prisma.InputJsonValue>;
+  const resellerSettings = { ...RESELLER_SETTING_DEFAULTS, ...RESELLER_MESSAGE_RATE_DEFAULTS } as unknown as Record<string, Prisma.InputJsonValue>;
   for (const [key, value] of Object.entries({ ...SETTINGS, ...resellerSettings })) {
     await prisma.platformSetting.upsert({ where: { key }, create: { key, value }, update: {} });
   }

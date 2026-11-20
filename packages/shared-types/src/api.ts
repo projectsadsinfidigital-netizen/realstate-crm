@@ -1,3 +1,4 @@
+import type { ManagedByReseller } from './reseller.js';
 import type { AccessLevel, CompanyStatus, SubscriptionStatus, UserStatus } from './enums.js';
 import type { PermissionKey } from './permissions.js';
 import type { MemberKind } from './roles.js';
@@ -26,6 +27,8 @@ export interface SubscriptionSummary {
   currentPeriodEnd: string | null;
   /** FULL = normal use, READ_ONLY = lapsed subscription (data is kept, writes are blocked). */
   access: AccessLevel;
+  /** Set when a reseller provides (and bills) this company – no platform checkout then. */
+  managedBy?: ManagedByReseller | null;
 }
 
 export interface MeResponse {

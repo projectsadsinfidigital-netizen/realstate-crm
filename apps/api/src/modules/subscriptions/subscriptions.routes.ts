@@ -20,7 +20,24 @@ import { cancelSubscription, checkout, latestSubscription, processProviderEvent 
 import { usageWithLimits } from './entitlements.js';
 import { paymentInclude, subInclude, toPaymentDto, toSubscriptionDto } from './mappers.js';
 
+/**
+ * A company provided by a reseller is billed by that reseller: no platform checkout, renewal,
+ * cancellation or mock payment (the UI shows "Provided by <reseller>" instead).
+ */
+const blockIfManagedByReseller = (req: Request, _res: Response, next: () => void) => {
+  if (req.method !== 'GET' && req.subscription?.managedBy) {
+    throw new AppError(
+      409,
+      'MANAGED_BY_RESELLER',
+      `Your plan is provided by ${req.subscription.managedBy.resellerName}. Please contact them for billing.`,
+      req.subscription.managedBy,
+    );
+  }
+  next();
+};
+
 export const subscriptionsRouter = Router();
+subscriptionsRouter.use(blockIfManagedByReseller);
 
 subscriptionsRouter.get('/', requirePermission('subscription:manage'), async (req: Request, res: Response) => {
   const companyId = companyOf(req).id;
@@ -114,6 +131,7 @@ subscriptionsRouter.post('/:id/cancel', requirePermission('subscription:manage')
 // ------------------------------------------------------------------ payments
 
 export const paymentsRouter = Router();
+paymentsRouter.use(blockIfManagedByReseller);
 
 /**
  * Mock payment provider (development / demo only). Simulates the provider's callback for a

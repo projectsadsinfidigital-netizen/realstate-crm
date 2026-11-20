@@ -276,6 +276,9 @@ async function lifecycleTx(now: Date): Promise<LifecycleResult> {
   return db.system(async (tx) => {
     const settings = await readSettings(tx);
     const latest = await tx.subscription.findMany({
+      // Companies provided by a reseller are billed by the reseller – their own (old) platform
+      // subscription no longer expires them or sends renewal notices.
+      where: { company: { resellerLinks: { none: { detachedAt: null } } } },
       distinct: ['companyId'],
       orderBy: [{ companyId: 'asc' }, { createdAt: 'desc' }],
     });

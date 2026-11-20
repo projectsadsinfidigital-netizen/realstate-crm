@@ -28,7 +28,7 @@ const corsOptions: CorsOptions = {
   origin: (origin, cb) => cb(null, !origin || isAllowedOrigin(origin)),
   // Auth uses bearer tokens, not cookies – no credentials, so no CSRF surface.
   credentials: false,
-  allowedHeaders: ['Authorization', 'Content-Type', 'X-Request-Id', 'X-Tenant-Slug'],
+  allowedHeaders: ['Authorization', 'Content-Type', 'X-Request-Id', 'X-Tenant-Slug', 'Idempotency-Key'],
   exposedHeaders: ['X-Request-Id'],
   maxAge: 600,
 };

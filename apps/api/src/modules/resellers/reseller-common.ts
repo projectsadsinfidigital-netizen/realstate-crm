@@ -2,21 +2,46 @@
  * Shared pieces of the reseller module: settings, audit entries, licence summary, slugs.
  */
 import type { Request } from 'express';
-import { RESELLER_SETTING_DEFAULTS, type ResellerLicenceDto, type ResellerPlanDto } from '@rems/shared-types';
+import {
+  RESELLER_MESSAGE_RATE_DEFAULTS,
+  RESELLER_SETTING_DEFAULTS,
+  type ResellerLicenceDto,
+  type ResellerPlanDto,
+} from '@rems/shared-types';
 import type { Prisma } from '../../generated/prisma/client.js';
 import type { Tx } from '../../shared/db.js';
 
 // ------------------------------------------------------------------ settings
-export type ResellerSettings = { -readonly [K in keyof typeof RESELLER_SETTING_DEFAULTS]: (typeof RESELLER_SETTING_DEFAULTS)[K] extends readonly number[] ? number[] : number };
+export interface ResellerSettings {
+  resellerTrialDays: number;
+  resellerTrialCompanyLimit: number;
+  resellerGraceDays: number;
+  resellerReminderDays: number[];
+  resellerTrialRetentionDays: number;
+  resellerPaymentTermsDays: number;
+  resellerWhatsappRate: string;
+  resellerSmsRate: string;
+}
+
+export const RESELLER_SETTING_KEYS = [
+  ...Object.keys(RESELLER_SETTING_DEFAULTS),
+  ...Object.keys(RESELLER_MESSAGE_RATE_DEFAULTS),
+] as (keyof ResellerSettings)[];
 
 /** Reseller settings from platform_settings (missing / malformed keys fall back to the defaults). */
 export async function resellerSettings(tx: Tx): Promise<ResellerSettings> {
-  const rows = await tx.platformSetting.findMany({ where: { key: { in: Object.keys(RESELLER_SETTING_DEFAULTS) } } });
-  const out = { ...RESELLER_SETTING_DEFAULTS, resellerReminderDays: [...RESELLER_SETTING_DEFAULTS.resellerReminderDays] } as ResellerSettings;
+  const rows = await tx.platformSetting.findMany({ where: { key: { in: RESELLER_SETTING_KEYS } } });
+  const out: ResellerSettings = {
+    ...RESELLER_SETTING_DEFAULTS,
+    ...RESELLER_MESSAGE_RATE_DEFAULTS,
+    resellerReminderDays: [...RESELLER_SETTING_DEFAULTS.resellerReminderDays],
+  };
   for (const r of rows) {
     const key = r.key as keyof ResellerSettings;
     if (key === 'resellerReminderDays') {
       if (Array.isArray(r.value) && r.value.every((v) => Number.isInteger(v) && (v as number) >= 0)) out.resellerReminderDays = r.value as number[];
+    } else if (key === 'resellerWhatsappRate' || key === 'resellerSmsRate') {
+      if (typeof r.value === 'string' && /^\d{1,6}(\.\d{1,4})?$/.test(r.value)) out[key] = r.value;
     } else if (Number.isInteger(r.value) && (r.value as number) >= 0) {
       out[key] = r.value as number;
     }

@@ -34,7 +34,12 @@ export const RESELLER_SETTING_DEFAULTS = {
   resellerReminderDays: [7, 1, 0],
   /** Unpaid-trial data is kept this many days after the trial ends. */
   resellerTrialRetentionDays: 30,
+  /** An invoice is due this many days after it is issued. */
+  resellerPaymentTermsDays: 7,
 } as const;
+
+/** Per-message rates (₹, up to 4 decimals). "0" = not billed until the Super Admin sets a rate. */
+export const RESELLER_MESSAGE_RATE_DEFAULTS = { resellerWhatsappRate: '0', resellerSmsRate: '0' } as const;
 
 /** The reseller context of a signed-in reseller user (reseller portal). */
 export interface ResellerSession {
@@ -251,4 +256,131 @@ export interface ResellerListItemDto {
   plan: { code: string; name: string } | null;
   subscriptionStatus: string | null;
   createdAt: string;
+}
+// ------------------------------------------------------------------ billing (Phase 3)
+const money = z
+  .union([z.string(), z.number()])
+  .transform((v) => String(v).trim())
+  .pipe(z.string().regex(/^\d{1,10}(\.\d{1,2})?$/, 'Enter an amount with up to 2 decimals.'));
+const rate = z
+  .union([z.string(), z.number()])
+  .transform((v) => String(v).trim())
+  .pipe(z.string().regex(/^\d{1,6}(\.\d{1,4})?$/, 'Enter a rate with up to 4 decimals.'));
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD.');
+
+export const recordResellerPaymentSchema = z.object({
+  amount: money,
+  method: z.enum(['UPI', 'BANK_TRANSFER']),
+  /** UPI transaction id / bank UTR – accepted once across all payments. */
+  reference: z.string().trim().min(6).max(64),
+  paidOn: isoDate,
+  notes: optional(500),
+});
+export type RecordResellerPaymentInput = z.infer<typeof recordResellerPaymentSchema>;
+
+export const voidResellerInvoiceSchema = z.object({ reason });
+
+const planFields = {
+  name: text(2, 60),
+  description: optional(500),
+  /** null = custom (Enterprise): set per reseller with custom pricing. */
+  includedCompanies: z.number().int().min(1).max(100_000).nullable(),
+  monthlyPrice: money,
+  /** Defaults to 10 × monthly (2 months free). */
+  annualPrice: money.optional(),
+  extraCompanyPrice: money,
+  isFeatured: z.boolean().default(false),
+  isPublic: z.boolean().default(true),
+  sortOrder: z.number().int().min(0).max(1000).default(0),
+  features: z.array(text(1, 120)).max(20).default([]),
+};
+export const createResellerPlanSchema = z.object({
+  code: z.string().trim().toUpperCase().regex(/^[A-Z][A-Z0-9_]{2,39}$/, 'Use 3–40 capital letters, digits or underscores.'),
+  ...planFields,
+});
+export const updateResellerPlanSchema = z
+  .object({
+    name: planFields.name.optional(),
+    description: planFields.description,
+    includedCompanies: planFields.includedCompanies.optional(),
+    monthlyPrice: money.optional(),
+    annualPrice: money.optional(),
+    extraCompanyPrice: money.optional(),
+    isFeatured: z.boolean().optional(),
+    isPublic: z.boolean().optional(),
+    sortOrder: z.number().int().min(0).max(1000).optional(),
+    features: planFields.features.optional(),
+    status: z.enum(['ACTIVE', 'INACTIVE', 'ARCHIVED']).optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), 'Nothing to change.');
+
+/**
+ * Upgrade / downgrade a reseller, optionally with custom pricing (null clears a custom value).
+ * Takes effect from the next invoice; issued invoices never change.
+ */
+export const changeResellerLicenceSchema = z.object({
+  planCode: text(2, 40),
+  billingCycle: z.enum(BILLING_CYCLES).optional(),
+  customMonthlyPrice: money.nullable().optional(),
+  customAnnualPrice: money.nullable().optional(),
+  customIncludedCompanies: z.number().int().min(1).max(100_000).nullable().optional(),
+  customExtraCompanyPrice: money.nullable().optional(),
+  reason: optional(300),
+});
+export type ChangeResellerLicenceInput = z.infer<typeof changeResellerLicenceSchema>;
+
+export const resellerBillingSettingsSchema = z
+  .object({
+    resellerTrialDays: z.number().int().min(0).max(90),
+    resellerTrialCompanyLimit: z.number().int().min(0).max(50),
+    resellerGraceDays: z.number().int().min(0).max(60),
+    resellerPaymentTermsDays: z.number().int().min(0).max(60),
+    resellerReminderDays: z.array(z.number().int().min(0).max(60)).max(10),
+    resellerTrialRetentionDays: z.number().int().min(0).max(365),
+    resellerWhatsappRate: rate,
+    resellerSmsRate: rate,
+  })
+  .partial()
+  .refine((v) => Object.values(v).some((x) => x !== undefined), 'Nothing to change.');
+
+export interface ResellerInvoiceDto {
+  id: string;
+  resellerId: string;
+  resellerName?: string;
+  invoiceNumber: string;
+  planName: string;
+  billingCycle: string;
+  periodStart: string;
+  periodEnd: string;
+  includedCompanies: number;
+  billableCompanies: number;
+  extraCompanies: number;
+  baseAmount: string;
+  extraAmount: string;
+  usageAmount: string;
+  subtotal: string;
+  gstRate: string;
+  taxAmount: string;
+  totalAmount: string;
+  amountPaid: string;
+  amountDue: string;
+  currency: string;
+  status: ResellerInvoiceStatus;
+  issuedAt: string;
+  dueDate: string;
+  paidAt: string | null;
+  voidedAt: string | null;
+  voidReason: string | null;
+  seller?: unknown;
+  buyer?: unknown;
+  items?: { kind: string; description: string; quantity: string; unitPrice: string; amount: string }[];
+  payments?: { id: string; amount: string; method: string; reference: string; paidOn: string; createdAt: string }[];
+}
+
+/** Shown to a reseller-managed company instead of the platform checkout. */
+export interface ManagedByReseller {
+  resellerName: string;
+  supportEmail: string | null;
+  supportPhone: string | null;
+  supportWhatsapp: string | null;
 }

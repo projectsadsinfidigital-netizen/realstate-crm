@@ -45,6 +45,7 @@ import { portalRouter } from '../modules/portal/portal.routes.js';
 import { remindersRouter } from '../modules/finance/reminders.routes.js';
 import { searchRouter } from '../modules/search/search.routes.js';
 import { platformResellersRouter } from '../modules/resellers/platform-resellers.routes.js';
+import { platformResellerBillingRouter } from '../modules/resellers/platform-billing.routes.js';
 import { resellerPortalRouter } from '../modules/resellers/portal.routes.js';
 import { publicPartnersRouter } from '../modules/resellers/public.routes.js';
 
@@ -97,6 +98,7 @@ platformApi.use('/companies', companiesRouter);
 platformApi.use('/plans', platformPlansRouter); // POST /plans, PATCH /plans/:id
 platformApi.use('/platform/plans', platformPlansRouter); // GET – all plans incl. inactive
 platformApi.use('/platform/resellers', platformResellersRouter);
+platformApi.use('/platform/reseller-billing', platformResellerBillingRouter);
 platformApi.use('/platform', platformRouter);
 platformApi.use('/audit-logs', platformAuditRouter);
 
