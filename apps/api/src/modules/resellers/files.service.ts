@@ -136,7 +136,10 @@ export async function reviewKyc(req: Request, id: string, status: 'APPROVED' | '
 }
 
 export async function platformKycList(resellerId: string) {
-  const rows = await db.platform((tx) => tx.resellerDocument.findMany({ where: { resellerId }, orderBy: { createdAt: 'desc' } }));
+  const rows = await db.platform(async (tx) => {
+    if (!(await tx.reseller.count({ where: { id: resellerId } }))) throw notFound('Reseller');
+    return tx.resellerDocument.findMany({ where: { resellerId }, orderBy: { createdAt: 'desc' } });
+  });
   return rows.map(docDto);
 }
 

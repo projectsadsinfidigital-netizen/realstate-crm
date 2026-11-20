@@ -133,6 +133,7 @@ export async function createCompany(req: Request, input: ResellerCreateCompanyIn
 export async function setCompanyStatus(req: Request, id: string, status: 'ACTIVE' | 'SUSPENDED', reason: string | null) {
   const r = resellerOf(req);
   const result = await db.reseller(r.resellerUserId, async (tx) => {
+    await getCompany(tx, id); // 404 unless the company is visible to this partner user
     const [row] = await tx.$queryRaw<{ old: string }[]>`
       SELECT app_private.reseller_set_company_status(${id}::uuid, ${status}::"CompanyStatus")::text AS old`;
     await writeResellerAudit(tx, req, {

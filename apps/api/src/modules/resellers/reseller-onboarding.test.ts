@@ -282,9 +282,9 @@ describe('A paying partner: team, assignments, pause / resume', () => {
     const admin = await partner(adminAuth);
     const sk = await db.system((tx) => tx.company.findUniqueOrThrow({ where: { slug: 'sk-one' } }));
     expect((await admin.get(`/companies/${sk.id}`)).status).toBe(404);
+    // Same answer as for a company that does not exist (no existence leak).
     const res = await admin.post(`/companies/${sk.id}/status`).send({ status: 'SUSPENDED' });
-    expect(res.status).toBe(409);
-    expect(res.body.error.code).toBe('RESELLER_COMPANY_STATUS');
+    expect(res.status).toBe(404);
     expect((await db.system((tx) => tx.company.findUniqueOrThrow({ where: { id: sk.id } }))).status).toBe('ACTIVE');
   });
 

@@ -313,9 +313,10 @@ resellerPortalRouter.post('/notifications/read-all', async (req: Request, res: R
 
 resellerPortalRouter.post('/notifications/:id/read', async (req: Request, res: Response) => {
   const { id } = parse(uuidParamSchema, req.params);
-  const n = await db.reseller(resellerOf(req).resellerUserId, (tx) =>
-    tx.resellerNotification.updateMany({ where: { id, readAt: null }, data: { readAt: new Date() } }),
-  );
+  const n = await db.reseller(resellerOf(req).resellerUserId, async (tx) => {
+    if (!(await tx.resellerNotification.count({ where: { id } }))) throw new AppError(404, 'NOT_FOUND', 'Notification not found.');
+    return tx.resellerNotification.updateMany({ where: { id, readAt: null }, data: { readAt: new Date() } });
+  });
   res.json({ updated: n.count });
 });
 

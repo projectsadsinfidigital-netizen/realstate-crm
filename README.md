@@ -97,6 +97,7 @@ Each command runs in its own terminal window and keeps running:
 npm run dev:api             # API                 http://localhost:4000/api/v1  (docs: /api/v1/docs)
 npm run dev:tenant          # company workspace   http://sunrise.localhost:5174
 npm run dev:admin           # Super Admin panel   http://admin.localhost:5175
+npm run dev:reseller        # partner portal      http://partners.localhost:5176
 npm run dev:marketing       # public website      http://localhost:5173
 ```
 
@@ -115,6 +116,8 @@ Every demo login uses the password you set in `SEED_DEMO_PASSWORD`.
 | | `sunrise.broker@example.com` | Broker – only assigned projects, own commissions |
 | | `sunrise.customer@example.com` | Customer portal – own bookings, payments, statement |
 | http://greenfield.localhost:5174 | `greenfield.owner@example.com` (same pattern as above) | Second company – its data is fully separate |
+| http://partners.localhost:5176 | `metro.admin@example.com` | Partner (reseller) admin – companies, team, licence, branding, domains |
+| | `metro.staff@example.com` | Partner staff – only the companies assigned to them |
 
 A company login works only on its own company address, and the Super Admin login only on the admin panel – that
 separation is intentional.
@@ -158,7 +161,8 @@ rate limiting, headers, CORS, injection-style input, privilege escalation).
 
 | Command | What |
 |---|---|
-| `npm run dev:api` / `dev:tenant` / `dev:admin` / `dev:marketing` | Run one app in development mode |
+| `npm run dev:api` / `dev:tenant` / `dev:admin` / `dev:reseller` / `dev:marketing` | Run one app in development mode |
+| `npm run db:verify-rollback -- <migration>` | Prove a migration's rollback script on a throwaway database |
 | `npm test` | API test suite |
 | `npm run typecheck` · `npm run lint` · `npm run build` | Quality checks and production build |
 | `npm run db:migrate` | Apply database migrations |
@@ -197,6 +201,7 @@ Production hosting, domains and wildcard DNS are covered in [docs/deployment.md]
 apps/api            Express API (modules: auth, users, roles, companies, subscriptions, bookings, finance …)
 apps/marketing      public website: home, pricing, registration (yourdomain.com)
 apps/super-admin    platform Super Admin panel (admin.yourdomain.com)
+apps/reseller       partner (reseller) portal (partners.yourdomain.com + partners' own domains)
 apps/tenant         company workspace for owner, admins, brokers, customers (<company>.yourdomain.com)
 packages/shared-types  permission catalogue, roles, enums, DTOs, zod schemas (validation)
 packages/ui         shared React components, layout, sign-in, API client, hooks
@@ -218,6 +223,7 @@ client/, shared/    legacy browser-only prototype – not used by the new app
 * [Installment reminders](docs/reminders.md)
 * [Buildings, expenses and reports](docs/buildings-expenses-reports.md)
 * [Super Admin tools](docs/super-admin.md)
+* [Resellers (white-label partners)](docs/RESELLERS.md)
 * [Tenant isolation](docs/tenant-isolation.md)
 * [Database](docs/database.md)
 * [API](docs/api.md)

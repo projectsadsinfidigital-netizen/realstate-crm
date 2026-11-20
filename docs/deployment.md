@@ -80,3 +80,10 @@ Switch it to the new apps (`apps/marketing`, `apps/super-admin`, `apps/tenant`) 
 - [ ] Rate limits tuned, Supabase Auth hardening (see `security.md`)
 - [ ] Load test of booking concurrency
 - [ ] Security review / pen test
+
+## Reseller (partner) module
+
+The partner portal is a fourth web app (`apps/reseller`) served on `partners.<your domain>` and on partners'
+verified custom domains. The module adds four migrations with tested rollback scripts, Supabase Storage buckets,
+a storage read policy and a pg_cron job. Follow the step-by-step runbook (migrations before code) in
+[RESELLERS.md → Deployment runbook](RESELLERS.md#deployment-runbook).
