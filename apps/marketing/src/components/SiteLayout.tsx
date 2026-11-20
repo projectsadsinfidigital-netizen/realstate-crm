@@ -12,6 +12,7 @@ const SECTIONS = [
   { id: 'product', label: 'Product' },
   { id: 'roles', label: 'Who it’s for' },
   { id: 'pricing', label: 'Pricing' },
+  { id: 'partners', label: 'Partners' },
   { id: 'faq', label: 'FAQ' },
 ];
 

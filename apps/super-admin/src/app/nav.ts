@@ -1,4 +1,4 @@
-import { BarChart3, Building2, Globe, LayoutDashboard, Package, Receipt, RefreshCw, ScrollText, Settings } from 'lucide-react';
+import { BarChart3, Boxes, Building2, FileSpreadsheet, Globe, Handshake, LayoutDashboard, Package, Receipt, RefreshCw, ScrollText, Settings } from 'lucide-react';
 import type { NavSection } from '@rems/ui/components/layout/AppShell';
 
 /** Super Admin navigation. */
@@ -13,6 +13,14 @@ export const PLATFORM_NAV: NavSection[] = [
       { to: '/subscriptions', label: 'Subscriptions', icon: RefreshCw, anyOf: ['platform:subscriptions:manage'] },
       { to: '/payments', label: 'Payments', icon: Receipt, anyOf: ['platform:payments:read'] },
       { to: '/reports', label: 'Reports', icon: BarChart3, anyOf: ['platform:reports:read'] },
+    ],
+  },
+  {
+    title: 'Partners',
+    items: [
+      { to: '/partners', label: 'Partners', icon: Handshake, anyOf: ['platform:resellers:read'] },
+      { to: '/partner-invoices', label: 'Licence invoices', icon: FileSpreadsheet, anyOf: ['platform:resellers:read'] },
+      { to: '/partner-plans', label: 'Partner packages', icon: Boxes, anyOf: ['platform:resellers:read'] },
     ],
   },
   {

@@ -9,6 +9,7 @@ import { CompaniesPage } from '@/features/CompaniesPage';
 import { CompanyAdminDetailPage } from '@/features/CompanyAdminPages';
 import { PaymentsAdminPage, PlansAdminPage, PlatformSettingsPage, SubscriptionsAdminPage } from '@/features/PlatformPages';
 import { PlatformReportsPage, SubdomainsPage } from '@/features/PlatformExtraPages';
+import { PartnerDetailPage, PartnerInvoicesPage, PartnerPlansPage, PartnersPage } from '@/features/PartnerPages';
 import { PLATFORM_NAV } from './nav';
 import { humanize, type CompanyListItem, type Paginated, type SearchResultDto } from '@rems/shared-types';
 import { api } from '@rems/ui/services/api';
@@ -51,6 +52,10 @@ export function App() {
           <Route path="subdomains" element={g(['platform:domains:manage'], <SubdomainsPage />)} />
           <Route path="reports" element={g(['platform:reports:read'], <PlatformReportsPage />)} />
           <Route path="settings" element={g(['platform:settings:manage'], <PlatformSettingsPage />)} />
+          <Route path="partners" element={g(['platform:resellers:read'], <PartnersPage />)} />
+          <Route path="partners/:id" element={g(['platform:resellers:read'], <PartnerDetailPage />)} />
+          <Route path="partner-invoices" element={g(['platform:resellers:read'], <PartnerInvoicesPage />)} />
+          <Route path="partner-plans" element={g(['platform:resellers:read'], <PartnerPlansPage />)} />
           <Route path="audit-logs" element={g(['platform:audit:read'], <AuditLogPage />)} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

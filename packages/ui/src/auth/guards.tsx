@@ -20,7 +20,7 @@ export function FullPageSpinner() {
  * `context` makes each app refuse the other kind of account: the Super Admin panel only accepts
  * platform accounts, the tenant app only company accounts.
  */
-export function RequireAuth({ context, children }: { context: 'PLATFORM' | 'COMPANY'; children: ReactNode }) {
+export function RequireAuth({ context, children }: { context: 'PLATFORM' | 'COMPANY' | 'RESELLER'; children: ReactNode }) {
   const { initializing, session, me, meLoading, meError, signOut } = useAuth();
   if (initializing) return <FullPageSpinner />;
   if (!session) return <Navigate to="/login" replace />;
@@ -31,7 +31,11 @@ export function RequireAuth({ context, children }: { context: 'PLATFORM' | 'COMP
       <div className="flex h-full flex-col items-center justify-center gap-4 p-6">
         {wrongContext ? (
           <p className="max-w-md text-center text-sm">
-            {context === 'PLATFORM' ? 'This panel is for platform administrators only.' : 'This account is not a member of this company workspace.'}
+            {context === 'PLATFORM'
+              ? 'This panel is for platform administrators only.'
+              : context === 'RESELLER'
+                ? 'This portal is for partner accounts only.'
+                : 'This account is not a member of this company workspace.'}
           </p>
         ) : (
           <ErrorState error={meError} />

@@ -45,7 +45,8 @@ export interface MeResponse {
     slug: string;
     status: CompanyStatus;
   } | null;
-  context: 'PLATFORM' | 'COMPANY';
+  /** RESELLER = partner portal (partners.<root> or a partner's own domain). */
+  context: 'PLATFORM' | 'COMPANY' | 'RESELLER';
   roles: { key: string; name: string }[];
   /** Company members only (null on the platform host). */
   memberKind: MemberKind | null;

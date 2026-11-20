@@ -3,12 +3,15 @@ import { Navigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Building2, CheckCircle2, Loader2, ShieldCheck } from 'lucide-react';
+import { Building2, CheckCircle2, Handshake, Loader2, ShieldCheck } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import type { PublicBrandingDto } from '@rems/shared-types';
+import { api } from '@rems/ui/services/api';
 import { Button } from '@rems/ui/components/ui/button';
 import { Input, Label } from '@rems/ui/components/ui/primitives';
 import { BrandMark } from '@rems/ui/components/layout/BrandMark';
 import { supabaseConfigured } from '@rems/ui/lib/supabase';
-import { canPickDevTenant, currentWorkspace, marketingUrl, setDevTenantSlug } from '@rems/ui/lib/tenant';
+import { canPickDevTenant, currentAppKind, currentWorkspace, marketingUrl, setDevTenantSlug } from '@rems/ui/lib/tenant';
 import { SignInError, useAuth } from './AuthProvider';
 import { Captcha, captchaSiteKey } from './Captcha';
 
@@ -24,6 +27,28 @@ const COMPANY_POINTS = [
   'Brokers see only the projects you assign them',
 ];
 const PLATFORM_POINTS = ['Companies, plans and subscriptions', 'Payments and invoices', 'Every action recorded in the audit log'];
+const PARTNER_POINTS = ['Register builders under your own brand', 'One licence, many companies – you set your price', 'Invoices, team and domains in one place'];
+
+/** "Powered by <partner>" on a company provided by a reseller (white label). */
+function PoweredBy() {
+  const { data } = useQuery({
+    queryKey: ['site-branding'],
+    queryFn: () => api.get<PublicBrandingDto>('/site/branding'),
+    staleTime: 300_000,
+    retry: false,
+  });
+  const p = data?.partner;
+  if (!p?.showPoweredBy) return null;
+  return (
+    <div className="flex items-center justify-center gap-2 border-t border-border pt-4 text-xs text-muted-foreground">
+      {p.logoUrl && <img src={p.logoUrl} alt="" className="h-5 w-auto max-w-20 object-contain" />}
+      <span>
+        Powered by <span className="font-medium text-foreground">{p.name}</span>
+        {p.supportPhone && <> · {p.supportPhone}</>}
+      </span>
+    </div>
+  );
+}
 
 function DevWorkspacePicker() {
   const ws = currentWorkspace();
@@ -96,7 +121,8 @@ export function LoginPage() {
   const [captchaReset, setCaptchaReset] = useState(0);
   const wait = useCountdown(guard.until);
   const ws = currentWorkspace();
-  const platform = ws.kind === 'PLATFORM';
+  const partner = currentAppKind() === 'reseller';
+  const platform = ws.kind === 'PLATFORM' && !partner;
   const form = useForm<Form>({ resolver: zodResolver(schema), defaultValues: { email: '', password: '' } });
 
   if (session) return <Navigate to="/" replace />;
@@ -143,15 +169,15 @@ export function LoginPage() {
       {/* Brand panel */}
       <section className="brand-gradient relative hidden flex-col justify-between overflow-hidden p-12 text-white lg:flex">
         <div className="flex items-center gap-3">
-          <BrandMark icon={platform ? ShieldCheck : Building2} />
+          <BrandMark icon={platform ? ShieldCheck : partner ? Handshake : Building2} />
           <span className="text-[0.95rem] font-semibold tracking-tight">Real Estate Management</span>
         </div>
         <div className="max-w-md">
           <h2 className="text-4xl font-semibold leading-[1.15] tracking-tight">
-            {platform ? 'Run the platform with confidence.' : 'Your real estate business, beautifully organised.'}
+            {platform ? 'Run the platform with confidence.' : partner ? 'Grow your real estate software business.' : 'Your real estate business, beautifully organised.'}
           </h2>
           <ul className="mt-8 space-y-3.5">
-            {(platform ? PLATFORM_POINTS : COMPANY_POINTS).map((p) => (
+            {(platform ? PLATFORM_POINTS : partner ? PARTNER_POINTS : COMPANY_POINTS).map((p) => (
               <li key={p} className="flex items-start gap-3 text-[0.95rem] text-slate-100">
                 <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-blue-400" />
                 {p}
@@ -166,13 +192,15 @@ export function LoginPage() {
       <section className="flex items-center justify-center bg-background px-5 py-12">
         <div className="w-full max-w-sm">
           <div className="mb-8 lg:hidden">
-            <BrandMark icon={platform ? ShieldCheck : Building2} size="lg" />
+            <BrandMark icon={platform ? ShieldCheck : partner ? Handshake : Building2} size="lg" />
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight">{platform ? 'Platform sign in' : 'Welcome back'}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{platform ? 'Platform sign in' : partner ? 'Partner sign in' : 'Welcome back'}</h1>
           <p className="mt-1.5 text-[0.95rem] text-muted-foreground">
             {platform
               ? 'For platform administrators only.'
-              : workspaceName
+              : partner
+                ? 'Sign in to your partner portal.'
+                : workspaceName
                 ? (
                     <>
                       Sign in to <span className="font-medium text-foreground">{workspaceName}</span>
@@ -215,12 +243,13 @@ export function LoginPage() {
             )}
             {!platform && (
               <p className="text-center text-sm text-muted-foreground">
-                New to us?{' '}
-                <a href={marketingUrl('/pricing')} className="font-medium text-primary hover:underline">
-                  See plans and register
+                {partner ? 'Not a partner yet?' : 'New to us?'}{' '}
+                <a href={marketingUrl(partner ? '/partners' : '/pricing')} className="font-medium text-primary hover:underline">
+                  {partner ? 'Become a partner' : 'See plans and register'}
                 </a>
               </p>
             )}
+            {!platform && !partner && <PoweredBy />}
             {canPickDevTenant() && <DevWorkspacePicker />}
           </div>
         </div>

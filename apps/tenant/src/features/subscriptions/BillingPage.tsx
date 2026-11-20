@@ -22,8 +22,67 @@ import { formatDate, formatDateTime } from '@rems/ui/lib/utils';
 import { api } from '@rems/ui/services/api';
 import { CycleToggle, PlanCards } from '@rems/ui/features/PlanCards';
 import { UsageBars } from '@rems/ui/features/UsageBars';
+import { useAuth } from '@rems/ui/auth/AuthProvider';
+import { Handshake, Mail, MessageCircle, Phone } from 'lucide-react';
+import type { ManagedByReseller } from '@rems/shared-types';
+
+/** A company provided by a partner is billed by that partner – no platform checkout here. */
+function ProvidedByPartner({ partner }: { partner: ManagedByReseller }) {
+  const usage = useQuery({ queryKey: ['billing'], queryFn: () => api.get<BillingOverview>('/subscriptions') });
+  return (
+    <>
+      <PageHeader title="Subscription & billing" />
+      <Card>
+        <CardContent className="flex flex-col gap-5 p-6 sm:flex-row sm:items-start">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <Handshake className="size-6" />
+          </div>
+          <div className="flex-1">
+            <p className="text-lg font-semibold">Provided by {partner.resellerName}</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Your plan and invoices are handled by {partner.resellerName}. For billing questions, plan changes or more users, contact them directly.
+            </p>
+            <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+              {partner.supportEmail && (
+                <a href={`mailto:${partner.supportEmail}`} className="flex items-center gap-1.5 text-primary hover:underline">
+                  <Mail className="size-4" /> {partner.supportEmail}
+                </a>
+              )}
+              {partner.supportPhone && (
+                <a href={`tel:${partner.supportPhone.replace(/\s/g, '')}`} className="flex items-center gap-1.5 text-primary hover:underline">
+                  <Phone className="size-4" /> {partner.supportPhone}
+                </a>
+              )}
+              {partner.supportWhatsapp && (
+                <a href={`https://wa.me/${partner.supportWhatsapp.replace(/\D/g, '')}`} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 text-primary hover:underline">
+                  <MessageCircle className="size-4" /> WhatsApp
+                </a>
+              )}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+      {usage.data?.usage && (
+        <Card className="mt-5">
+          <CardHeader>
+            <CardTitle>Usage</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <UsageBars usage={usage.data.usage} />
+          </CardContent>
+        </Card>
+      )}
+    </>
+  );
+}
 
 export function BillingPage() {
+  const { me } = useAuth();
+  const managedBy = me?.subscription?.managedBy;
+  return managedBy ? <ProvidedByPartner partner={managedBy} /> : <PlatformBillingPage />;
+}
+
+function PlatformBillingPage() {
   const qc = useQueryClient();
   const [cycle, setCycle] = useState<BillingCycle>('MONTHLY');
   const [order, setOrder] = useState<SubscriptionPaymentDto | null>(null);

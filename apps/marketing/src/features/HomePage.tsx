@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { PartnerPlanCards } from './PartnersPage';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -558,6 +559,27 @@ export function HomePage() {
                 <p className="mt-2 text-sm leading-relaxed text-slate-300">{s.text}</p>
               </div>
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ---------------------------------------------------------- partners */}
+      <section id="partners" className="border-y border-border bg-muted/40">
+        <div className="mx-auto max-w-6xl px-5 py-24">
+          <SectionHead
+            eyebrow="Partner with us"
+            title="Sell it under your own brand"
+            text="IT firms, consultants and channel partners: one licence covers many builder companies. You set your price and keep the margin."
+          />
+          <div className="reveal mt-12">
+            <PartnerPlanCards annual={false} />
+          </div>
+          <div className="mt-10 text-center">
+            <Link to="/partners">
+              <Button size="lg">
+                Become a partner <ArrowRight />
+              </Button>
+            </Link>
           </div>
         </div>
       </section>

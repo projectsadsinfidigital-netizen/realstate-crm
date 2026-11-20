@@ -29,7 +29,11 @@ export class SignInError extends Error {
   }
 }
 
-export function AuthProvider({ children }: { children: ReactNode }) {
+/**
+ * loadMe lets an app load its own session description (the partner portal maps GET /me into
+ * the same shape); the default is GET /auth/me.
+ */
+export function AuthProvider({ children, loadMe }: { children: ReactNode; loadMe?: () => Promise<MeResponse> }) {
   const [session, setSession] = useState<Session | null>(null);
   const [initializing, setInitializing] = useState(Boolean(supabase));
   const queryClient = useQueryClient();
@@ -46,7 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const meQuery = useQuery({
     queryKey: ['me', session?.user.id],
-    queryFn: () => api.get<MeResponse>('/auth/me'),
+    queryFn: () => (loadMe ? loadMe() : api.get<MeResponse>('/auth/me')),
     enabled: Boolean(session),
     retry: (count, err) => !(err instanceof ApiError && err.status >= 400 && err.status < 500) && count < 2,
     staleTime: 60_000,

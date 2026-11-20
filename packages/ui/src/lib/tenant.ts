@@ -16,7 +16,7 @@ import { initTheme } from './theme';
 const root = (import.meta.env.VITE_PLATFORM_ROOT_DOMAIN || 'localhost').toLowerCase();
 const DEV_KEY = 'rems.devTenantSlug';
 
-export type AppKind = 'marketing' | 'super-admin' | 'tenant';
+export type AppKind = 'marketing' | 'super-admin' | 'tenant' | 'reseller';
 let appKind: AppKind = 'tenant';
 
 /** Called once in each app's main.tsx. */
@@ -26,6 +26,7 @@ export function configureApp(kind: AppKind) {
   initTheme();
 }
 export const rootDomain = root;
+export const currentAppKind = () => appKind;
 
 export type Workspace = { kind: 'PLATFORM' } | { kind: 'COMPANY'; slug: string | null; devHeader: boolean };
 
@@ -68,6 +69,11 @@ export const canPickDevTenant = () => import.meta.env.DEV && appKind === 'tenant
 /** URL of the public website, e.g. https://yourdomain.com/pricing (dev: http://localhost:5173/pricing). */
 export function marketingUrl(path = '/') {
   return root === 'localhost' ? `http://localhost:5173${path}` : `https://${root}${path}`;
+}
+
+/** URL of the partner portal, e.g. https://partners.yourdomain.com (dev: http://partners.localhost:5176). */
+export function partnerPortalUrl(path = '/') {
+  return root === 'localhost' ? `http://partners.localhost:5176${path}` : `https://partners.${root}${path}`;
 }
 
 /** URL of a company's workspace, e.g. https://abc.yourdomain.com (dev: http://abc.localhost:5174). */

@@ -28,6 +28,7 @@ const KIND_LABEL = { OWNER: 'Owner', ADMIN: 'Team', BROKER: 'Broker', CUSTOMER: 
 
 function roleLabel(me: NonNullable<ReturnType<typeof useAuth>['me']>) {
   if (me.context === 'PLATFORM') return 'Platform administrator';
+  if (me.context === 'RESELLER') return me.roles.map((r) => r.name).join(', ');
   if (me.isOwner) return 'Owner';
   return me.roles.map((r) => r.name).join(', ') || (me.memberKind ? KIND_LABEL[me.memberKind] : '');
 }
@@ -64,7 +65,7 @@ function Sidebar({ sections, brandIcon, onNavigate }: { sections: NavSection[]; 
         <BrandMark icon={brandIcon} size="sm" />
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-white">{me.company?.name ?? 'Platform Admin'}</p>
-          <p className="truncate text-xs text-slate-400">{me.company ? 'Real Estate Management' : 'Super Admin panel'}</p>
+          <p className="truncate text-xs text-slate-400">{me.context === 'RESELLER' ? 'Partner portal' : me.company ? 'Real Estate Management' : 'Super Admin panel'}</p>
         </div>
       </div>
       <nav className="scroll-dark flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Main">
@@ -282,7 +283,9 @@ export function AppShell({
         {readOnly && (
           <div className="flex flex-wrap items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 sm:px-8">
             <StatusBadge status={me.subscription?.status ?? 'EXPIRED'} />
-            Your subscription is not active. Your data is safe, but changes are turned off until it is renewed.
+            {me.context === 'RESELLER'
+              ? 'Your partner account is suspended. Your data is safe; pay the overdue licence invoice to restore company access.'
+              : 'Your subscription is not active. Your data is safe, but changes are turned off until it is renewed.'}
           </div>
         )}
         <div className="mx-auto max-w-[1280px] px-4 py-7 sm:px-8">
