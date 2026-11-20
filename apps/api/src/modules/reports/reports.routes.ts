@@ -12,9 +12,10 @@ import { emiDashboard } from './emi-dashboard.js';
 import { db, type Tx } from '../../shared/db.js';
 import { dec } from '../../shared/counters.js';
 import { parse } from '../../shared/validation.js';
-import { propertyListQuerySchema, reportQuerySchema } from '@rems/shared-types';
+import { peopleReportQuerySchema, propertyListQuerySchema, reportQuerySchema } from '@rems/shared-types';
 import { AppError } from '../../shared/errors.js';
 import { reportsSummary } from './summary.js';
+import { brokerReport, brokerReportCsv, customerReport, customerReportCsv } from './people-reports.js';
 import { propertiesCsv, listProperties } from '../properties/properties.service.js';
 import { requireModule } from '../subscriptions/entitlements.js';
 
@@ -141,3 +142,26 @@ reportsRouter.get('/inventory', requirePermission('reports:read'), requireModule
   }
   res.json(await listProperties(companyId, q));
 });
+
+/**
+ * Customer and broker reports (admin): ?from&to (default last 12 months), projectId, brokerId, search,
+ * scope=active|all, format=csv. Company-wide money – never for self-scoped roles.
+ */
+function peopleReport(kind: 'customers' | 'brokers') {
+  return async (req: Request, res: Response) => {
+    if (actorOf(req).permissions.has('self:broker')) throw new AppError(403, 'FORBIDDEN', 'You do not have permission to view this report.');
+    const q = parse(peopleReportQuerySchema, req.query);
+    const companyId = companyOf(req).id;
+    if (q.format === 'csv') {
+      const csv = kind === 'customers' ? await customerReportCsv(companyId, q) : await brokerReportCsv(companyId, q);
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${kind}-report-${new Date().toISOString().slice(0, 10)}.csv"`);
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.send(`${String.fromCharCode(0xfeff)}${csv}`);
+      return;
+    }
+    res.json(kind === 'customers' ? await customerReport(companyId, q) : await brokerReport(companyId, q));
+  };
+}
+reportsRouter.get('/customers', requirePermission('reports:financial'), requireModule('reports'), peopleReport('customers'));
+reportsRouter.get('/brokers', requirePermission('reports:financial'), requireModule('reports'), peopleReport('brokers'));

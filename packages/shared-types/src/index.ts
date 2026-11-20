@@ -11,3 +11,4 @@ export * from './reminders.js';
 export * from './phaseF.js';
 export * from './phaseG.js';
 export * from './reseller.js';
+export * from './people-reports.js';

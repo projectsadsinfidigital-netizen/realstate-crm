@@ -7,6 +7,7 @@ import {
   CalendarClock,
   ClipboardList,
   CreditCard,
+  FileSpreadsheet,
   FolderKanban,
   HandCoins,
   Handshake,
@@ -68,6 +69,7 @@ export const COMPANY_NAV: NavSection[] = [
     items: [
       { to: '/expenses', label: 'Expenses', icon: Receipt, anyOf: ['expenses:read'] },
       { to: '/reports', label: 'Reports', icon: BarChart3, anyOf: ['reports:read', 'reports:financial'] },
+      { to: '/people-reports', label: 'Customer & broker reports', icon: FileSpreadsheet, anyOf: ['reports:financial'] },
     ],
   },
   {

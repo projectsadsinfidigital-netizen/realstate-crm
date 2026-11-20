@@ -25,6 +25,7 @@ import { LayoutGridPage } from '@/features/layouts/LayoutGridPage';
 import { BuildingDetailPage, BuildingsPage } from '@/features/buildings/Buildings';
 import { ExpensesPage } from '@/features/expenses/ExpensesPage';
 import { ReportsPage } from '@/features/reports/ReportsPage';
+import { PeopleReportsPage } from '@/features/reports/PeopleReportsPage';
 import { BookingsPage } from '@/features/bookings/BookingsPage';
 import { NewBookingPage } from '@/features/bookings/NewBookingPage';
 import { BookingDetailPage } from '@/features/bookings/BookingDetailPage';
@@ -73,6 +74,7 @@ export function App() {
           <Route path="buildings/:id" element={g(['inventory:read'], <BuildingDetailPage />)} />
           <Route path="expenses" element={g(['expenses:read'], <ExpensesPage />)} />
           <Route path="reports" element={g(['reports:read', 'reports:financial'], <ReportsPage />)} />
+          <Route path="people-reports" element={g(['reports:financial'], <PeopleReportsPage />)} />
           <Route path="customers" element={g(['customers:read', 'customers:create'], <CustomersPage />)} />
           <Route path="customers/:id" element={g(['customers:read'], <CustomerDetailPage />)} />
           <Route path="customers/:id/statement" element={g(['transactions:read'], <CustomerStatementPage />)} />
