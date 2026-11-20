@@ -1,17 +1,18 @@
 /**
  * Customer & broker reports (admin): date-wise, filterable, with complete details exported to Excel.
  * "In period" figures follow the date range; balances (received, outstanding, overdue) are as of today.
+ * The table shows the essentials; a row expands to the full details.
  */
-import { useState } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { AlertTriangle, CalendarCheck, Download, Handshake, IndianRupee, Loader2, Scale, UsersRound, Wallet } from 'lucide-react';
-import { humanize, type BrokerDto, type BrokerReportDto, type CustomerReportDto, type Paginated, type ProjectDto } from '@rems/shared-types';
+import { AlertTriangle, CalendarCheck, ChevronDown, Download, Handshake, IndianRupee, Loader2, Scale, UsersRound, Wallet } from 'lucide-react';
+import { humanize, type BrokerDto, type BrokerReportDto, type BrokerReportRow, type CustomerReportDto, type CustomerReportRow, type Paginated, type ProjectDto } from '@rems/shared-types';
 import { DateRange, EmptyState, ErrorState, LoadingSkeleton, PageHeader, SearchBar } from '@rems/ui/components/common';
 import { StatCard, useToast } from '@rems/ui/components/common/feedback';
 import { TabBar, TabPanel, type TabItem } from '@rems/ui/components/common/Tabs';
 import { Button } from '@rems/ui/components/ui/button';
-import { Card, Table, Td, Th } from '@rems/ui/components/ui/primitives';
+import { Badge, Card, Table, Td, Th } from '@rems/ui/components/ui/primitives';
 import { Select } from '@rems/ui/components/ui/form';
 import { useAuth } from '@rems/ui/auth/AuthProvider';
 import { useDebounced } from '@rems/ui/hooks/useDebounced';
@@ -25,7 +26,63 @@ const TABS: TabItem<Tab>[] = [
   { key: 'brokers', label: 'Brokers', icon: Handshake },
 ];
 const inr = (v: string | null) => (v === null ? '—' : formatINR(v, { decimals: false }));
-const muted = (v: string | null | undefined) => v || <span className="text-muted-foreground">—</span>;
+const Dash = () => <span className="text-muted-foreground">—</span>;
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join('');
+
+function Avatar({ name, tone }: { name: string; tone: 'blue' | 'violet' }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
+        tone === 'blue' ? 'bg-blue-500/15 text-blue-600 dark:text-blue-300' : 'bg-violet-500/15 text-violet-600 dark:text-violet-300',
+      )}
+    >
+      {initials(name)}
+    </span>
+  );
+}
+
+/** Received vs payable as a thin bar with the percentage. */
+function Progress({ paid, total }: { paid: string; total: string }) {
+  const t = Number(total);
+  const pct = t > 0 ? Math.min(100, Math.round((Number(paid) / t) * 100)) : 0;
+  return (
+    <div className="min-w-32">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="font-medium tabular-nums">{inr(paid)}</span>
+        <span className="text-xs text-muted-foreground tabular-nums">{pct}%</span>
+      </div>
+      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted">
+        <div className={cn('h-full rounded-full', pct >= 100 ? 'bg-emerald-500' : 'bg-blue-500')} style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+}
+
+/** Label/value pair for the expanded details panel. */
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[0.7rem] font-semibold uppercase tracking-wider text-muted-foreground">{label}</dt>
+      <dd className="mt-0.5 break-words text-sm">{children}</dd>
+    </div>
+  );
+}
+
+function ExpandButton({ open, onClick, label }: { open: boolean; onClick: () => void; label: string }) {
+  return (
+    <button type="button" onClick={onClick} aria-expanded={open} aria-label={label} className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground">
+      <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} />
+    </button>
+  );
+}
 
 export function PeopleReportsPage() {
   const { can } = useAuth();
@@ -73,11 +130,7 @@ export function PeopleReportsPage() {
     <>
       <PageHeader
         title="Customer & broker reports"
-        description={
-          data
-            ? `${formatDate(data.from)} – ${formatDate(data.to)}. "In period" columns follow these dates; received, outstanding and overdue are as of today. Only verified payments count.`
-            : 'Date-wise details of every customer and broker, ready for Excel.'
-        }
+        description={data ? `${formatDate(data.from)} – ${formatDate(data.to)} · verified payments only` : 'Date-wise details of every customer and broker, ready for Excel.'}
         actions={
           <Button variant="outline" disabled={exporting || !data?.rows.length} onClick={exportCsv} title="Download every row with complete details">
             {exporting ? <Loader2 className="animate-spin" /> : <Download />} Export (Excel)
@@ -85,40 +138,51 @@ export function PeopleReportsPage() {
         }
       />
       <TabBar tabs={TABS} value={tab} onChange={setTab} variant="pill" ariaLabel="Report" className="mb-4" />
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <DateRange from={from} to={to} onFrom={setFrom} onTo={setTo} />
-        {projects.data && (
-          <Select className="w-52" value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Project">
-            <option value="">All projects</option>
-            {projects.data.data.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.projectName}
-              </option>
-            ))}
-          </Select>
-        )}
-        {brokers.data && (
-          <Select className="w-56" value={brokerId} onChange={(e) => setBrokerId(e.target.value)} aria-label="Broker">
-            <option value="">All brokers</option>
-            {brokers.data.data.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.fullName} ({b.brokerCode})
-              </option>
-            ))}
-          </Select>
-        )}
-        <Select className="w-60" value={scope} onChange={(e) => setScope(e.target.value as 'active' | 'all')} aria-label="Who to include">
-          <option value="active">Only with activity in period</option>
-          <option value="all">Everyone</option>
-        </Select>
-        <SearchBar value={search} onChange={setSearch} placeholder={tab === 'customers' ? 'Name, code, mobile, email' : 'Name, code, phone, email'} />
-        {!from && !to && <span className="text-sm text-muted-foreground">Last 12 months</span>}
-      </div>
 
-      {q.isLoading || !data ? (
-        q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : <LoadingSkeleton rows={8} />
+      <Card className="mb-5 p-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="min-w-64 flex-1">
+            <SearchBar value={search} onChange={setSearch} placeholder={tab === 'customers' ? 'Search name, code, mobile, email' : 'Search name, code, phone, email'} />
+          </div>
+          <DateRange from={from} to={to} onFrom={setFrom} onTo={setTo} />
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          {projects.data && (
+            <Select className="w-48" value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Project">
+              <option value="">All projects</option>
+              {projects.data.data.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.projectName}
+                </option>
+              ))}
+            </Select>
+          )}
+          {brokers.data && (
+            <Select className="w-52" value={brokerId} onChange={(e) => setBrokerId(e.target.value)} aria-label="Broker">
+              <option value="">All brokers</option>
+              {brokers.data.data.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.fullName} ({b.brokerCode})
+                </option>
+              ))}
+            </Select>
+          )}
+          <Select className="w-56" value={scope} onChange={(e) => setScope(e.target.value as 'active' | 'all')} aria-label="Who to include">
+            <option value="active">Only with activity in period</option>
+            <option value="all">Everyone</option>
+          </Select>
+          <span className="ml-auto text-xs text-muted-foreground">
+            {!from && !to && 'Last 12 months · '}"In period" follows the dates; balances are as of today
+          </span>
+        </div>
+      </Card>
+
+      {q.isError && !data ? (
+        <ErrorState error={q.error} onRetry={() => q.refetch()} />
+      ) : !data ? (
+        <LoadingSkeleton rows={8} />
       ) : (
-        <TabPanel tabKey={tab} order={TABS.map((t) => t.key)} className={cn('space-y-4 transition-opacity', q.isFetching && 'opacity-60')}>
+        <TabPanel tabKey={tab} order={TABS.map((t) => t.key)} className={cn('space-y-5 transition-opacity', q.isFetching && 'opacity-60')}>
           {tab === 'customers' ? <Customers r={data as CustomerReportDto} /> : <Brokers r={data as BrokerReportDto} />}
         </TabPanel>
       )}
@@ -126,7 +190,17 @@ export function PeopleReportsPage() {
   );
 }
 
+// ------------------------------------------------------------------ customers
+
+function paymentBadge(c: CustomerReportRow) {
+  if (c.bookings === 0) return <Badge tone="neutral">{c.cancelledBookings ? 'Cancelled' : 'No booking'}</Badge>;
+  if (Number(c.overdue) > 0) return <Badge tone="red">Overdue</Badge>;
+  if (Number(c.outstanding) <= 0) return <Badge tone="green">Fully paid</Badge>;
+  return <Badge tone="blue">On track</Badge>;
+}
+
 function Customers({ r }: { r: CustomerReportDto }) {
+  const [open, setOpen] = useState<string | null>(null);
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -136,80 +210,109 @@ function Customers({ r }: { r: CustomerReportDto }) {
         <StatCard label="Outstanding" value={inr(r.totals.outstanding)} icon={Scale} tone="amber" />
         <StatCard label="Overdue" value={inr(r.totals.overdue)} icon={AlertTriangle} tone="rose" />
       </div>
-      <Card className="overflow-x-auto">
+      <Card className="overflow-hidden">
         {r.rows.length === 0 ? (
           <EmptyState title="No customers for these filters" description='Try a wider date range or choose "Everyone".' />
         ) : (
-          <Table>
+          <Table className="[&_td]:whitespace-nowrap [&_th]:whitespace-nowrap">
             <thead>
               <tr>
                 <Th>Customer</Th>
-                <Th>Contact</Th>
                 <Th>Broker</Th>
-                <Th>Project / units</Th>
-                <Th className="text-right">Bookings</Th>
+                <Th>Property</Th>
                 <Th className="text-right">Agreed value</Th>
-                <Th className="text-right">Received in period</Th>
-                <Th className="text-right">Total received</Th>
+                <Th>Received</Th>
                 <Th className="text-right">Outstanding</Th>
                 <Th>Next due</Th>
-                <Th>Last payment</Th>
+                <Th>Status</Th>
+                <Th className="w-10">
+                  <span className="sr-only">Details</span>
+                </Th>
               </tr>
             </thead>
             <tbody>
-              {r.rows.map((c) => (
-                <tr key={c.id} className="align-top hover:bg-muted/40">
-                  <Td>
-                    <Link to={`/customers/${c.id}`} className="font-medium text-primary hover:underline">
-                      {c.fullName}
-                    </Link>
-                    <p className="text-xs text-muted-foreground">
-                      {c.customerCode} · since {formatDate(c.registeredOn)} · KYC {humanize(c.kycStatus).toLowerCase()}
-                    </p>
-                  </Td>
-                  <Td className="text-sm">
-                    <p>{c.mobile}</p>
-                    <p className="text-xs text-muted-foreground">{[c.email, c.city].filter(Boolean).join(' · ') || '—'}</p>
-                  </Td>
-                  <Td className="text-sm">{c.brokers.length ? c.brokers.join(', ') : muted(null)}</Td>
-                  <Td className="text-sm">
-                    <p>{c.projects.join(', ') || '—'}</p>
-                    <p className="text-xs text-muted-foreground">{c.units.join(', ')}</p>
-                  </Td>
-                  <Td className="text-right text-sm">
-                    {c.bookings}
-                    {c.bookingsInPeriod > 0 && <p className="text-xs text-muted-foreground">{c.bookingsInPeriod} in period</p>}
-                    {c.cancelledBookings > 0 && <p className="text-xs text-rose-600">{c.cancelledBookings} cancelled</p>}
-                  </Td>
-                  <Td className="text-right">{inr(c.agreedValue)}</Td>
-                  <Td className="text-right">{inr(c.receivedInPeriod)}</Td>
-                  <Td className="text-right">{inr(c.totalReceived)}</Td>
-                  <Td className="text-right">
-                    {inr(c.outstanding)}
-                    {Number(c.overdue) > 0 && <p className="text-xs text-rose-600">{inr(c.overdue)} overdue</p>}
-                  </Td>
-                  <Td className="whitespace-nowrap text-sm">
-                    {c.nextDueDate ? (
-                      <>
-                        {formatDate(c.nextDueDate)}
-                        <p className="text-xs text-muted-foreground">{inr(c.nextDueAmount)}</p>
-                      </>
-                    ) : (
-                      muted(null)
+              {r.rows.map((c) => {
+                const isOpen = open === c.id;
+                return (
+                  <Fragment key={c.id}>
+                    <tr className={cn('cursor-pointer', isOpen && 'bg-muted/40')} onClick={() => setOpen(isOpen ? null : c.id)}>
+                      <Td>
+                        <div className="flex items-center gap-3">
+                          <Avatar name={c.fullName} tone="blue" />
+                          <div className="min-w-0">
+                            <Link to={`/customers/${c.id}`} onClick={(e) => e.stopPropagation()} className="block max-w-52 truncate font-medium text-primary hover:underline">
+                              {c.fullName}
+                            </Link>
+                            <p className="text-xs text-muted-foreground">
+                              {c.customerCode} · {c.mobile}
+                            </p>
+                          </div>
+                        </div>
+                      </Td>
+                      <Td className="text-sm">{c.bookings + c.cancelledBookings === 0 ? <Dash /> : c.brokers.join(', ')}</Td>
+                      <Td>
+                        {c.units.length === 0 ? (
+                          <Dash />
+                        ) : (
+                          <>
+                            <p className="font-medium">{c.units.slice(0, 2).join(', ')}{c.units.length > 2 && ` +${c.units.length - 2}`}</p>
+                            <p className="max-w-44 truncate text-xs text-muted-foreground">{c.projects.join(', ')}</p>
+                          </>
+                        )}
+                      </Td>
+                      <Td className="text-right tabular-nums">{c.bookings ? inr(c.agreedValue) : <Dash />}</Td>
+                      <Td>{c.bookings ? <Progress paid={c.totalReceived} total={c.payable} /> : <Dash />}</Td>
+                      <Td className="text-right tabular-nums">
+                        {c.bookings ? (
+                          <>
+                            <span className="font-medium">{inr(c.outstanding)}</span>
+                            {Number(c.overdue) > 0 && <p className="text-xs text-rose-600 dark:text-rose-400">{inr(c.overdue)} overdue</p>}
+                          </>
+                        ) : (
+                          <Dash />
+                        )}
+                      </Td>
+                      <Td className="text-sm">
+                        {c.nextDueDate ? (
+                          <>
+                            {formatDate(c.nextDueDate)}
+                            <p className="text-xs text-muted-foreground tabular-nums">{inr(c.nextDueAmount)}</p>
+                          </>
+                        ) : (
+                          <Dash />
+                        )}
+                      </Td>
+                      <Td>{paymentBadge(c)}</Td>
+                      <Td onClick={(e) => e.stopPropagation()}>
+                        <ExpandButton open={isOpen} onClick={() => setOpen(isOpen ? null : c.id)} label={`Details for ${c.fullName}`} />
+                      </Td>
+                    </tr>
+                    {isOpen && (
+                      <tr className="bg-muted/30 hover:bg-muted/30">
+                        <td colSpan={9} className="border-b border-border px-6 py-4">
+                          <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
+                            <Field label="Email">{c.email ?? <Dash />}</Field>
+                            <Field label="Alternate mobile">{c.alternateMobile ?? <Dash />}</Field>
+                            <Field label="Address">{[c.address, c.city, c.state, c.pincode].filter(Boolean).join(', ') || <Dash />}</Field>
+                            <Field label="Registered · KYC">
+                              {formatDate(c.registeredOn)} · {humanize(c.kycStatus)}
+                            </Field>
+                            <Field label="Bookings">
+                              {c.bookings} active{c.cancelledBookings > 0 && `, ${c.cancelledBookings} cancelled`} · {c.bookingsInPeriod} in period
+                            </Field>
+                            <Field label="All units">{c.units.join(', ') || <Dash />}</Field>
+                            <Field label="Received in period">
+                              {inr(c.receivedInPeriod)}
+                              {Number(c.refundedInPeriod) > 0 && ` (refunded ${inr(c.refundedInPeriod)})`}
+                            </Field>
+                            <Field label="Last payment">{c.lastPaymentDate ? `${inr(c.lastPaymentAmount)} on ${formatDate(c.lastPaymentDate)}` : <Dash />}</Field>
+                          </dl>
+                        </td>
+                      </tr>
                     )}
-                  </Td>
-                  <Td className="whitespace-nowrap text-sm">
-                    {c.lastPaymentDate ? (
-                      <>
-                        {formatDate(c.lastPaymentDate)}
-                        <p className="text-xs text-muted-foreground">{inr(c.lastPaymentAmount)}</p>
-                      </>
-                    ) : (
-                      muted(null)
-                    )}
-                  </Td>
-                </tr>
-              ))}
+                  </Fragment>
+                );
+              })}
             </tbody>
           </Table>
         )}
@@ -218,7 +321,26 @@ function Customers({ r }: { r: CustomerReportDto }) {
   );
 }
 
+// ------------------------------------------------------------------ brokers
+
+function CommissionCell({ b }: { b: BrokerReportRow }) {
+  const line = (label: string, value: string, className?: string) => (
+    <div className="flex justify-between gap-4 text-xs">
+      <span className="text-muted-foreground">{label}</span>
+      <span className={cn('tabular-nums', className)}>{inr(value)}</span>
+    </div>
+  );
+  return (
+    <div className="min-w-44 space-y-0.5">
+      {line('Earned', b.commissionEarnedInPeriod, 'font-medium text-foreground')}
+      {line('Paid', b.commissionPaidInPeriod)}
+      {line('Payable', b.commissionPayable, Number(b.commissionPayable) > 0 ? 'text-amber-600 dark:text-amber-400' : undefined)}
+    </div>
+  );
+}
+
 function Brokers({ r }: { r: BrokerReportDto }) {
+  const [open, setOpen] = useState<string | null>(null);
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -228,72 +350,85 @@ function Brokers({ r }: { r: BrokerReportDto }) {
         <StatCard label="Commission earned" value={inr(r.totals.commissionEarnedInPeriod)} icon={IndianRupee} tone="amber" />
         <StatCard label="Commission payable" value={inr(r.totals.commissionPayable)} sub="approved, not yet paid" icon={Scale} tone="rose" />
       </div>
-      <Card className="overflow-x-auto">
+      <Card className="overflow-hidden">
         {r.rows.length === 0 ? (
           <EmptyState title="No brokers for these filters" description='Try a wider date range or choose "Everyone".' />
         ) : (
-          <Table>
+          <Table className="[&_td]:whitespace-nowrap [&_th]:whitespace-nowrap">
             <thead>
               <tr>
                 <Th>Broker</Th>
-                <Th>Contact</Th>
-                <Th>Level / upline</Th>
-                <Th>Customers</Th>
-                <Th className="text-right">Bookings in period</Th>
-                <Th className="text-right">Total bookings</Th>
+                <Th>Level</Th>
+                <Th className="text-right">Customers</Th>
+                <Th className="text-right">Sales in period</Th>
                 <Th className="text-right">Collected in period</Th>
                 <Th className="text-right">Outstanding</Th>
-                <Th className="text-right">Commission earned</Th>
-                <Th className="text-right">Commission paid</Th>
-                <Th className="text-right">Payable / pending</Th>
+                <Th>Commission (period)</Th>
+                <Th className="w-10">
+                  <span className="sr-only">Details</span>
+                </Th>
               </tr>
             </thead>
             <tbody>
-              {r.rows.map((b) => (
-                <tr key={b.id} className="align-top hover:bg-muted/40">
-                  <Td>
-                    <Link to={`/brokers/${b.id}`} className="font-medium text-primary hover:underline">
-                      {b.fullName}
-                    </Link>
-                    <p className="text-xs text-muted-foreground">
-                      {b.brokerCode} · joined {formatDate(b.joiningDate)}
-                      {b.status !== 'ACTIVE' && ` · ${humanize(b.status).toLowerCase()}`}
-                    </p>
-                  </Td>
-                  <Td className="text-sm">
-                    <p>{muted(b.phone)}</p>
-                    <p className="text-xs text-muted-foreground">{b.email}</p>
-                  </Td>
-                  <Td className="text-sm">
-                    <p>{b.level}</p>
-                    <p className="text-xs text-muted-foreground">{b.upline ? `Under ${b.upline}` : 'No upline'}</p>
-                  </Td>
-                  <Td className="max-w-56 text-sm">
-                    <p>{b.customers}</p>
-                    {b.customerNames.length > 0 && <p className="text-xs text-muted-foreground">{b.customerNames.slice(0, 4).join(', ')}{b.customerNames.length > 4 && ` +${b.customerNames.length - 4} more`}</p>}
-                  </Td>
-                  <Td className="text-right">
-                    {b.bookingsInPeriod}
-                    <p className="text-xs text-muted-foreground">{inr(b.salesInPeriod)}</p>
-                    {b.cancelledInPeriod > 0 && <p className="text-xs text-rose-600">{b.cancelledInPeriod} cancelled</p>}
-                  </Td>
-                  <Td className="text-right">
-                    {b.totalBookings}
-                    <p className="text-xs text-muted-foreground">{inr(b.totalSales)}</p>
-                  </Td>
-                  <Td className="text-right">{inr(b.collectedInPeriod)}</Td>
-                  <Td className="text-right">{inr(b.outstanding)}</Td>
-                  <Td className="text-right">{inr(b.commissionEarnedInPeriod)}</Td>
-                  <Td className="text-right">
-                    {inr(b.commissionPaidInPeriod)}
-                    <p className="text-xs text-muted-foreground">{inr(b.commissionPaidTotal)} total</p>
-                  </Td>
-                  <Td className="text-right">
-                    {inr(b.commissionPayable)}
-                    {Number(b.commissionPendingApproval) !== 0 && <p className="text-xs text-amber-600">{inr(b.commissionPendingApproval)} pending</p>}
-                  </Td>
-                </tr>
-              ))}
+              {r.rows.map((b) => {
+                const isOpen = open === b.id;
+                return (
+                  <Fragment key={b.id}>
+                    <tr className={cn('cursor-pointer', isOpen && 'bg-muted/40')} onClick={() => setOpen(isOpen ? null : b.id)}>
+                      <Td>
+                        <div className="flex items-center gap-3">
+                          <Avatar name={b.fullName} tone="violet" />
+                          <div className="min-w-0">
+                            <Link to={`/brokers/${b.id}`} onClick={(e) => e.stopPropagation()} className="block max-w-52 truncate font-medium text-primary hover:underline">
+                              {b.fullName}
+                            </Link>
+                            <p className="text-xs text-muted-foreground">
+                              {b.brokerCode}
+                              {b.phone && ` · ${b.phone}`}
+                            </p>
+                          </div>
+                          {b.status !== 'ACTIVE' && <Badge tone="neutral">{humanize(b.status)}</Badge>}
+                        </div>
+                      </Td>
+                      <Td className="text-sm">{b.level}</Td>
+                      <Td className="text-right tabular-nums">{b.customers}</Td>
+                      <Td className="text-right tabular-nums">
+                        <span className="font-medium">{inr(b.salesInPeriod)}</span>
+                        <p className="text-xs text-muted-foreground">
+                          {b.bookingsInPeriod} booking{b.bookingsInPeriod === 1 ? '' : 's'}
+                          {b.cancelledInPeriod > 0 && <span className="text-rose-600 dark:text-rose-400"> · {b.cancelledInPeriod} cancelled</span>}
+                        </p>
+                      </Td>
+                      <Td className="text-right tabular-nums">{inr(b.collectedInPeriod)}</Td>
+                      <Td className="text-right tabular-nums">{inr(b.outstanding)}</Td>
+                      <Td>
+                        <CommissionCell b={b} />
+                      </Td>
+                      <Td onClick={(e) => e.stopPropagation()}>
+                        <ExpandButton open={isOpen} onClick={() => setOpen(isOpen ? null : b.id)} label={`Details for ${b.fullName}`} />
+                      </Td>
+                    </tr>
+                    {isOpen && (
+                      <tr className="bg-muted/30 hover:bg-muted/30">
+                        <td colSpan={8} className="border-b border-border px-6 py-4">
+                          <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
+                            <Field label="Email">{b.email}</Field>
+                            <Field label="Joined">{formatDate(b.joiningDate)}</Field>
+                            <Field label="Upline">{b.upline ?? 'None'}</Field>
+                            <Field label="Assigned projects">{b.projects.join(', ') || <Dash />}</Field>
+                            <Field label="All-time sales">
+                              {inr(b.totalSales)} · {b.totalBookings} booking{b.totalBookings === 1 ? '' : 's'}
+                            </Field>
+                            <Field label="Commission paid (all time)">{inr(b.commissionPaidTotal)}</Field>
+                            <Field label="Commission pending approval">{inr(b.commissionPendingApproval)}</Field>
+                            <Field label="Customers">{b.customerNames.join(', ') || <Dash />}</Field>
+                          </dl>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
             </tbody>
           </Table>
         )}
