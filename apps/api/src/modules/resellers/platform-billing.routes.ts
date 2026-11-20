@@ -29,6 +29,7 @@ import { badRequest, conflict, notFound } from '../../shared/errors.js';
 import { parse } from '../../shared/validation.js';
 import { withPlatformAccess } from '../audit-logs/audit.service.js';
 import { idempotencyKeyOf, invoiceDetailInclude, notFoundInvoice, recordPayment, runResellerBilling, toInvoiceDto, voidInvoice } from './billing.service.js';
+import { invoicePdfLink } from './files.service.js';
 import { licenceSummary, RESELLER_SETTING_KEYS, resellerSettings, toPlanDto, writeResellerAudit } from './reseller-common.js';
 
 export const platformResellerBillingRouter = Router();
@@ -210,4 +211,9 @@ platformResellerBillingRouter.patch('/settings', billing, async (req: Request, r
     return resellerSettings(tx);
   });
   res.json(result);
+});
+
+platformResellerBillingRouter.get('/invoices/:id/pdf', read, async (req: Request, res: Response) => {
+  const { id } = parse(uuidParamSchema, req.params);
+  res.json(await invoicePdfLink((tx) => tx.resellerInvoice.findUnique({ where: { id }, include: { items: true } }), (fn) => db.platform(fn)));
 });

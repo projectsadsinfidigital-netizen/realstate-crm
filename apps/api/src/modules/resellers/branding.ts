@@ -13,16 +13,14 @@ import type { PublicBrandingDto, ResellerBrandingInput } from '@rems/shared-type
 import type { Prisma } from '../../generated/prisma/client.js';
 import { db } from '../../shared/db.js';
 import { cached } from '../../shared/auth-cache.js';
+import { buckets } from '../../shared/buckets.js';
 import { resellerOf } from './reseller-auth.js';
 import { writeResellerAudit } from './reseller-common.js';
 
 type BrandingRow = Prisma.ResellerBrandingGetPayload<object>;
 
-/** Public logo URL. Logos are uploaded with the storage phase; until then there is none. */
-let logoUrlFor: (objectKey: string) => string | null = () => null;
-export function setLogoUrlResolver(fn: (objectKey: string) => string | null) {
-  logoUrlFor = fn;
-}
+/** Logos live in the public reseller-logos bucket. */
+const logoUrlFor = (objectKey: string) => buckets.publicUrl('reseller-logos', objectKey);
 
 export function brandingDto(b: BrandingRow | null, resellerName: string) {
   return {

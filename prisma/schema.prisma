@@ -352,6 +352,7 @@ model Company {
   agencyDocuments    AgencyDocument[]
   messageUsage       MessageUsage[]
 
+  propertyMedia      PropertyMedia[]
   @@map("companies")
 }
 
@@ -407,6 +408,7 @@ model User {
   expensesCreated Expense[] @relation("ExpenseCreatedBy")
 
   // Platform users (company_id IS NULL) get partial unique indexes in the RLS migration.
+  propertyMediaUploaded PropertyMedia[]
   @@unique([companyId, resellerUserId])
   @@unique([companyId, authUserId])
   @@unique([companyId, email])
@@ -866,6 +868,7 @@ model Project {
   documents  Document[]
   brokers    BrokerProject[]
 
+  media          PropertyMedia[]
   @@unique([companyId, projectCode])
   @@unique([id, companyId])
   @@index([companyId, status])
@@ -945,6 +948,7 @@ model Property {
   documents  Document[]
   bookings   Booking[]
 
+  media          PropertyMedia[]
   @@unique([companyId, propertyCode])
   @@unique([id, companyId])
   @@index([companyId, projectId, status])
@@ -2110,4 +2114,39 @@ model MessageUsage {
   @@index([resellerId, invoiceId])
   @@index([companyId, occurredAt])
   @@map("message_usage")
+}
+
+enum PropertyMediaKind {
+  PHOTO
+  BROCHURE
+}
+
+/// Public listing media (photos, brochures) in the public property-media bucket. Keys start with
+/// <company_id>/<project_id>/. Archived, never deleted by the application.
+model PropertyMedia {
+  id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId      String            @map("company_id") @db.Uuid
+  projectId      String            @map("project_id") @db.Uuid
+  propertyId     String?           @map("property_id") @db.Uuid
+  kind           PropertyMediaKind
+  title          String?
+  bucket         String
+  objectKey      String            @map("object_key")
+  originalName   String            @map("original_name")
+  mimeType       String            @map("mime_type")
+  sizeBytes      Int               @map("size_bytes")
+  checksumSha256 String?           @map("checksum_sha256")
+  sortOrder      Int               @default(0) @map("sort_order")
+  uploadedById   String?           @map("uploaded_by_id") @db.Uuid
+  archivedAt     DateTime?         @map("archived_at") @db.Timestamptz(6)
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company    Company   @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  project    Project   @relation(fields: [projectId, companyId], references: [id, companyId], onDelete: Restrict)
+  property   Property? @relation(fields: [propertyId, companyId], references: [id, companyId], onDelete: Restrict)
+  uploadedBy User?     @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@unique([bucket, objectKey])
+  @@index([companyId, projectId])
+  @@map("property_media")
 }

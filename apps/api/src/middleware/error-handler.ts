@@ -65,7 +65,10 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   let appErr: AppError | null = null;
 
   if (err instanceof AppError) appErr = err;
-  else if ((appErr = mapDbGuardError(err))) {
+  else if (err instanceof Error && /violates row-level security policy/.test(err.message)) {
+    // The database refused the write for this tenant / role – never a server error.
+    appErr = new AppError(403, 'FORBIDDEN', 'You do not have permission to do this.');
+  } else if ((appErr = mapDbGuardError(err))) {
     // mapped
   } else if (err instanceof Prisma.PrismaClientKnownRequestError) appErr = mapPrismaError(err);
   else if (err?.type === 'entity.parse.failed') appErr = new AppError(400, 'INVALID_JSON', 'Malformed JSON body.');

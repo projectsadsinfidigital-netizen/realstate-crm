@@ -66,7 +66,9 @@ export interface ResellerAuditEntry {
 export async function writeResellerAudit(tx: Tx, req: Request, entry: ResellerAuditEntry) {
   const reseller = req.reseller;
   const actor = req.actor;
-  await tx.resellerAuditLog.create({
+  // createMany = INSERT without RETURNING: appending must not require read access to the log
+  // (pending / suspended partners and staff may write entries they are not allowed to read).
+  await tx.resellerAuditLog.createMany({
     data: {
       resellerId: entry.resellerId,
       companyId: entry.companyId ?? null,

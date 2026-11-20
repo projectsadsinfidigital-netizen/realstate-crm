@@ -16,10 +16,16 @@
  *   GET   /notifications  POST /notifications/:id/read | read-all
  *   GET   /branding  PUT /branding  white label               PUT: admin, ACTIVE
  *   GET   /domains   POST /domains  custom domains            admin; POST /domains/:id/verify | primary, DELETE
+ *   POST  /branding/logo  DELETE    logo (public bucket)      admin, ACTIVE
+ *   GET   /documents  POST  DELETE  KYC (private)             admin; upload while PENDING or ACTIVE
+ *   GET   /documents/:id/download   60-second signed link
+ *   GET   /companies/:id/documents  POST  …/:docId/download   company papers (agreements)
+ *   GET   /invoices/:id/pdf         licence invoice PDF (signed link; generated once)
  */
 import { Router, type Request, type Response } from 'express';
 import {
   paginationQuerySchema,
+  partnerDocumentUploadSchema,
   resellerAssignmentsSchema,
   resellerBrandingSchema,
   resellerCompanyStatusSchema,
@@ -38,6 +44,21 @@ import { licenceSummary, toPlanDto, writeResellerAudit } from './reseller-common
 import { notFoundInvoice, toInvoiceDto } from './billing.service.js';
 import { getBranding, saveBranding } from './branding.js';
 import { claimDomain, listDomains, removeDomain, setPrimary, verifyDomain } from './domains.service.js';
+import {
+  agencyDocDownload,
+  archiveKyc,
+  invoicePdfLink,
+  kycDownload,
+  listAgencyDocs,
+  listKyc,
+  removeLogo,
+  uploadAgencyDoc,
+  uploadKyc,
+  uploadLogo,
+} from './files.service.js';
+import { singleFile } from '../../shared/upload.js';
+import type { Tx } from '../../shared/db.js';
+import { z } from 'zod';
 import {
   createCompany,
   getCompany,
@@ -184,6 +205,71 @@ resellerPortalRouter.delete('/domains/:id', requireActiveReseller, requireResell
   const { id } = parse(uuidParamSchema, req.params);
   await removeDomain(req, id, 'RESELLER');
   res.status(204).end();
+});
+
+// ---------------------------------------------------------------- files: logo, KYC, company documents
+resellerPortalRouter.post('/branding/logo', requireActiveReseller, requireResellerAdmin, singleFile('reseller-logos'), async (req: Request, res: Response) => {
+  res.status(201).json(await uploadLogo(req, req.file!));
+});
+
+resellerPortalRouter.delete('/branding/logo', requireActiveReseller, requireResellerAdmin, async (req: Request, res: Response) => {
+  await removeLogo(req);
+  res.status(204).end();
+});
+
+/** KYC can be uploaded while the application is pending (and while active), never while suspended. */
+const kycWritable = (req: Request) => {
+  if (!['PENDING', 'ACTIVE'].includes(resellerOf(req).resellerStatus)) {
+    throw new AppError(403, 'RESELLER_NOT_ACTIVE', 'Documents cannot be changed while the account is suspended.');
+  }
+};
+
+resellerPortalRouter.get('/documents', requireResellerAdmin, async (req: Request, res: Response) => {
+  res.json({ data: await listKyc(req) });
+});
+
+resellerPortalRouter.post('/documents', requireResellerAdmin, singleFile('reseller-assets'), async (req: Request, res: Response) => {
+  kycWritable(req);
+  const meta = parse(partnerDocumentUploadSchema, req.body);
+  res.status(201).json(await uploadKyc(req, req.file!, meta));
+});
+
+resellerPortalRouter.get('/documents/:id/download', requireResellerAdmin, async (req: Request, res: Response) => {
+  const { id } = parse(uuidParamSchema, req.params);
+  res.json(await kycDownload(req, id));
+});
+
+resellerPortalRouter.delete('/documents/:id', requireResellerAdmin, async (req: Request, res: Response) => {
+  kycWritable(req);
+  const { id } = parse(uuidParamSchema, req.params);
+  await archiveKyc(req, id);
+  res.status(204).end();
+});
+
+const asPortal = (req: Request) => <T>(fn: (tx: Tx) => Promise<T>) => db.reseller(resellerOf(req).resellerUserId, fn);
+
+resellerPortalRouter.get('/companies/:id/documents', requireActiveReseller, async (req: Request, res: Response) => {
+  const { id } = parse(uuidParamSchema, req.params);
+  await db.reseller(resellerOf(req).resellerUserId, (tx) => getCompany(tx, id)); // 404 unless visible
+  res.json({ data: await listAgencyDocs(asPortal(req), id) });
+});
+
+resellerPortalRouter.post('/companies/:id/documents', requireActiveReseller, singleFile('agency-documents'), async (req: Request, res: Response) => {
+  const { id } = parse(uuidParamSchema, req.params);
+  const meta = parse(partnerDocumentUploadSchema, req.body);
+  const r = resellerOf(req);
+  await db.reseller(r.resellerUserId, (tx) => getCompany(tx, id));
+  res.status(201).json(await uploadAgencyDoc(req, asPortal(req), id, req.file!, meta, { resellerId: r.resellerId, userId: null, resellerUserId: r.resellerUserId }));
+});
+
+resellerPortalRouter.get('/companies/:id/documents/:docId/download', requireActiveReseller, async (req: Request, res: Response) => {
+  const { id, docId } = parse(z.object({ id: z.uuid(), docId: z.uuid() }), req.params);
+  res.json(await agencyDocDownload(asPortal(req), id, docId));
+});
+
+resellerPortalRouter.get('/invoices/:id/pdf', requireResellerAdmin, async (req: Request, res: Response) => {
+  const { id } = parse(uuidParamSchema, req.params);
+  res.json(await invoicePdfLink((tx) => tx.resellerInvoice.findUnique({ where: { id }, include: { items: true } }), asPortal(req)));
 });
 
 // ---------------------------------------------------------------- licence invoices (also while suspended)

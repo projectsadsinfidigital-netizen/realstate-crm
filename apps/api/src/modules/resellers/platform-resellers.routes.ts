@@ -22,6 +22,7 @@ import {
   platformCreateResellerSchema,
   RESELLER_STATUSES,
   resellerReasonSchema,
+  reviewPartnerDocumentSchema,
   uuidParamSchema,
   type ResellerListItemDto,
 } from '@rems/shared-types';
@@ -37,6 +38,7 @@ import { db } from '../../shared/db.js';
 import { reactivateReseller } from './billing.service.js';
 import { brandingDto } from './branding.js';
 import { removeDomain, toDomainDto } from './domains.service.js';
+import { platformKycDownload, platformKycList, reviewKyc } from './files.service.js';
 import { addDays, addPeriod, licenceSummary, resellerSettings, uniqueResellerSlug, writeResellerAudit } from './reseller-common.js';
 
 export const platformResellersRouter = Router();
@@ -318,4 +320,22 @@ platformResellersRouter.delete('/:id/domains/:domainId', manage, async (req: Req
   await removeDomain(req, domainId, 'PLATFORM', id);
   await withPlatformAccess(req, { companyId: null, action: 'PLATFORM_RESELLER_DOMAIN_REMOVED', entityType: 'ResellerDomain', entityId: domainId, metadata: { resellerId: id } }, async () => undefined);
   res.status(204).end();
+});
+// ---------------------------------------------------------------- KYC review
+platformResellersRouter.get('/:id/documents', read, async (req: Request, res: Response) => {
+  const { id } = parse(uuidParamSchema, req.params);
+  res.json({ data: await platformKycList(id) });
+});
+
+platformResellersRouter.get('/documents/:id/download', read, async (req: Request, res: Response) => {
+  const { id } = parse(uuidParamSchema, req.params);
+  const link = await platformKycDownload(id);
+  await withPlatformAccess(req, { companyId: null, action: 'PLATFORM_RESELLER_KYC_DOWNLOADED', entityType: 'ResellerDocument', entityId: id }, async () => undefined);
+  res.json(link);
+});
+
+platformResellersRouter.post('/documents/:id/review', manage, async (req: Request, res: Response) => {
+  const { id } = parse(uuidParamSchema, req.params);
+  const input = parse(reviewPartnerDocumentSchema, req.body);
+  res.json(await reviewKyc(req, id, input.status, input.note));
 });

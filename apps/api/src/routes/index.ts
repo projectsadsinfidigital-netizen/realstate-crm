@@ -49,6 +49,8 @@ import { platformResellerBillingRouter } from '../modules/resellers/platform-bil
 import { resellerPortalRouter } from '../modules/resellers/portal.routes.js';
 import { publicPartnersRouter } from '../modules/resellers/public.routes.js';
 import { publicBrandingRouter } from '../modules/resellers/branding.js';
+import { bucketFilesRouter } from '../shared/upload.js';
+import { agencyDocumentsRouter, propertyMediaRouter } from '../modules/resellers/company-files.routes.js';
 
 const health: RequestHandler = async (_req, res) => {
   try {
@@ -91,6 +93,8 @@ companyApi.use('/notifications', notificationsRouter);
 companyApi.use('/portal', portalRouter);
 companyApi.use('/reminders', remindersRouter);
 companyApi.use('/search', searchRouter);
+companyApi.use('/agency-documents', agencyDocumentsRouter);
+companyApi.use('/property-media', propertyMediaRouter);
 
 // ---- platform (Super Admin) context
 const platformApi = Router();
@@ -107,6 +111,7 @@ export function apiRouter() {
   const api = Router();
   api.get('/health', health);
   api.use('/files', fileDownloadRouter);
+  api.use(bucketFilesRouter); // /bucket-files/:token, /public-files/:bucket/* (local driver)
   api.use(invalidateAuthCacheOnWrite);
   api.use(resolveTenant);
   api.use('/plans', publicPlansRouter); // GET only; other methods fall through to the platform router

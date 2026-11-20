@@ -474,3 +474,33 @@ export interface ResellerDomainDto {
   sslStatus: string | null;
   createdAt: string;
 }
+// ------------------------------------------------------------------ files (Phase 5)
+/** multipart fields next to the file. */
+export const partnerDocumentUploadSchema = z.object({
+  docType: z.enum(PARTNER_DOCUMENT_TYPES),
+  title: text(2, 120),
+});
+export const reviewPartnerDocumentSchema = z.object({
+  status: z.enum(['APPROVED', 'REJECTED']),
+  note: optional(500),
+});
+export const PROPERTY_MEDIA_KINDS = ['PHOTO', 'BROCHURE'] as const;
+export const propertyMediaUploadSchema = z.object({
+  projectId: z.uuid(),
+  propertyId: z.uuid().optional().or(z.literal('').transform(() => undefined)),
+  kind: z.enum(PROPERTY_MEDIA_KINDS),
+  title: optional(120),
+});
+export const propertyMediaQuerySchema = z.object({ projectId: z.uuid(), propertyId: z.uuid().optional() });
+
+export interface PropertyMediaDto {
+  id: string;
+  projectId: string;
+  propertyId: string | null;
+  kind: (typeof PROPERTY_MEDIA_KINDS)[number];
+  title: string | null;
+  url: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
+}
