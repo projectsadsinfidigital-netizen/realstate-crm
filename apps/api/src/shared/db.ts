@@ -18,10 +18,10 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient, type Prisma } from '../generated/prisma/client.js';
 import { env } from '../config/env.js';
-import { currentBrokerId } from './request-scope.js';
+import { currentActorUserId, currentBrokerId, currentResellerUserId } from './request-scope.js';
 
 export type Tx = Prisma.TransactionClient;
-type AccessMode = 'tenant' | 'platform' | 'system';
+type AccessMode = 'tenant' | 'platform' | 'system' | 'reseller';
 
 // Keep connections open: opening a new one to a remote pooler costs several round trips (~2 s).
 // But never trust an old connection blindly – the pooler, a Wi-Fi change or laptop sleep can drop
@@ -52,6 +52,7 @@ async function run<T>(
   companyId: string | null,
   fn: (tx: Tx) => Promise<T>,
   options: RunOptions = {},
+  resellerUser: string | null = null,
 ): Promise<T> {
   return prisma.$transaction(
     async (tx) => {
@@ -59,11 +60,18 @@ async function run<T>(
       // (Supabase Supavisor transaction mode) because nothing leaks to the next client.
       // Broker requests: RLS limits projects / layouts / properties to the broker's assignments.
       const brokerId = mode === 'tenant' ? (currentBrokerId() ?? '') : '';
+      // Reseller users: in reseller mode the id is the caller's argument; inside a company it
+      // comes from the request scope, and RLS re-checks the reseller's access to that company.
+      const resellerUserId =
+        mode === 'reseller' ? (resellerUser ?? '') : mode === 'tenant' ? (currentResellerUserId() ?? '') : '';
+      const actorUserId = mode === 'system' ? '' : (currentActorUserId() ?? '');
       await tx.$queryRaw`SELECT
         set_config('role', 'app_api', true),
         set_config('app.access_mode', ${mode}, true),
         set_config('app.company_id', ${companyId ?? ''}, true),
-        set_config('app.broker_id', ${brokerId}, true)`;
+        set_config('app.broker_id', ${brokerId}, true),
+        set_config('app.reseller_user_id', ${resellerUserId}, true),
+        set_config('app.actor_user_id', ${actorUserId}, true)`;
       return fn(tx);
     },
     {
@@ -82,6 +90,14 @@ export const db = {
   },
   platform<T>(fn: (tx: Tx) => Promise<T>, options?: RunOptions) {
     return run('platform', null, fn, options);
+  },
+  /**
+   * Reseller portal: RLS limits rows to this reseller user's reseller (and, for sub-reseller
+   * admins, to their assigned companies). The id must come from `authenticate`, never from input.
+   */
+  reseller<T>(resellerUserId: string, fn: (tx: Tx) => Promise<T>, options?: RunOptions) {
+    if (!resellerUserId) throw new Error('db.reseller() requires a resellerUserId');
+    return run('reseller', null, fn, options, resellerUserId);
   },
   system<T>(fn: (tx: Tx) => Promise<T>, options?: RunOptions) {
     return run('system', null, fn, options);

@@ -1,0 +1,15 @@
+# Differences between the SQL migrations and schema.prisma that are intentional (objects Prisma
+# cannot model: partial / expression indexes, hand-written constraints). Lines are regexes matched
+# against `prisma migrate diff` output; anything else is reported by `npm run db:verify-rollback`.
+#
+# Pre-existing (before the reseller module):
+^DROP INDEX "users_platform_
+^DROP INDEX "roles_platform_
+^DROP INDEX "properties_plot_number_key"
+^DROP INDEX "documents_company_id_booking_id_idx"
+^ALTER TABLE "companies" DROP CONSTRAINT "companies_owner_user_id_fkey"
+^ALTER TABLE "installment_reminders" DROP CONSTRAINT "installment_reminders_(customer|installment)_fkey"
+^ALTER TABLE "company_closure_requests" RENAME CONSTRAINT "company_closure_requests_requested_by_fkey"
+# Reseller module (partial / expression unique indexes):
+^DROP INDEX "reseller_agencies_current_company_key"
+^DROP INDEX "reseller_payments_reference_unique"

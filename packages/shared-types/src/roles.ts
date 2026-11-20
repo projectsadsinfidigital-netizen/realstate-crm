@@ -10,7 +10,8 @@
  *   broker               → BROKER         (sees only the projects assigned to them)
  *   customer             → CUSTOMER       (sees only their own records)
  */
-export const PLATFORM_ROLE_KEYS = ['SUPER_ADMIN'] as const;
+/** FINANCE / SUPPORT are limited platform staff roles (reseller billing / support). */
+export const PLATFORM_ROLE_KEYS = ['SUPER_ADMIN', 'FINANCE', 'SUPPORT'] as const;
 export const COMPANY_ROLE_KEYS = [
   'OWNER',
   'COMPANY_ADMIN',
@@ -27,6 +28,8 @@ export type SystemRoleKey = PlatformRoleKey | CompanyRoleKey;
 
 export const ROLE_LABELS: Record<SystemRoleKey, string> = {
   SUPER_ADMIN: 'Super Admin',
+  FINANCE: 'Platform Finance',
+  SUPPORT: 'Platform Support',
   OWNER: 'Owner',
   COMPANY_ADMIN: 'Company Admin',
   MANAGER: 'Manager',

@@ -42,6 +42,8 @@ const toItem = (u: Row, ownerId: string | null): UserListItem => ({
 export async function listUsers(companyId: string, q: PaginationQuery): Promise<Paginated<UserListItem>> {
   const where: Prisma.UserWhereInput = {
     companyId,
+    // Partner support accounts (reseller users) are managed by the partner, not the team list.
+    resellerUserId: null,
     ...(q.search
       ? {
           OR: [
@@ -70,7 +72,7 @@ export async function listUsers(companyId: string, q: PaginationQuery): Promise<
 /** Returns 404 for ids that belong to another company – existence is never revealed. */
 export async function getUser(companyId: string, id: string): Promise<UserListItem> {
   const { row, ownerId } = await db.tenant(companyId, async (tx) => ({
-    row: await tx.user.findFirst({ where: { id, companyId }, select }),
+    row: await tx.user.findFirst({ where: { id, companyId, resellerUserId: null }, select }),
     ownerId: await ownerIdOf(tx, companyId),
   }));
   if (!row) throw notFound('User');

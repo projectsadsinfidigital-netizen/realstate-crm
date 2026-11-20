@@ -7,7 +7,8 @@ const platform = (path: string, token: string) =>
 
 describe('Super Admin company access (platform host)', () => {
   it('lists all companies and audits the cross-tenant read', async () => {
-    const res = await platform('/companies', await superAdminToken());
+    // Large page: other test files register companies too (newest first).
+    const res = await platform('/companies?pageSize=100', await superAdminToken());
     expect(res.status).toBe(200);
     const slugs = res.body.data.map((c: { slug: string }) => c.slug);
     expect(slugs).toEqual(expect.arrayContaining(['sunrise', 'greenfield']));

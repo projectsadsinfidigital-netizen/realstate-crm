@@ -31,6 +31,7 @@ export async function transferOwnership(
     include: { userRoles: { include: { role: { select: { key: true } } } } },
   });
   if (!target) throw notFound('User');
+  if (target.resellerUserId) throw new AppError(409, 'OWNER_INVALID', 'A partner support account cannot be the owner.');
   if (target.status !== 'ACTIVE') throw new AppError(409, 'OWNER_INVALID', 'The new owner must be an active user.');
   const kinds = new Set(target.userRoles.map((ur) => roleKind(ur.role.key)));
   if (kinds.has('BROKER') || kinds.has('CUSTOMER')) {
@@ -70,7 +71,7 @@ export async function companyMembers(tx: Tx, companyId: string): Promise<Company
   const company = await tx.company.findUnique({ where: { id: companyId }, select: { ownerUserId: true } });
   if (!company) throw notFound('Company');
   const users = await tx.user.findMany({
-    where: { companyId },
+    where: { companyId, resellerUserId: null },
     orderBy: { createdAt: 'asc' },
     include: { userRoles: { include: { role: { select: { key: true } } } } },
   });

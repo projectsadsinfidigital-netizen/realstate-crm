@@ -22,6 +22,7 @@ import { summarize } from '../modules/subscriptions/access.js';
 import { kindFromRoles } from '../modules/users/users.service.js';
 import { getSettings } from '../shared/platform-settings.js';
 import type { Actor } from '../shared/context.js';
+import { resolvePartnerAccess } from '../modules/resellers/partner-access.js';
 
 function bearer(header: string | undefined): string | null {
   if (!header) return null;
@@ -56,27 +57,52 @@ export const authenticate: RequestHandler = async (req, _res, next) => {
   const scope = tenant.kind === 'COMPANY' ? 'COMPANY' : 'PLATFORM';
   const companyId = tenant.kind === 'COMPANY' ? tenant.company.id : null;
 
-  const { user, subscription, ownerUserId } = await cached(`actor:${companyId ?? 'platform'}:${claims.authUserId}`, () =>
-    tenant.kind === 'COMPANY'
-      ? db.tenant(tenant.company.id, async (tx) => ({
-          user: await findUser(tx, companyId, claims.authUserId),
-          subscription: await tx.subscription.findFirst({
-            where: { companyId: tenant.company.id },
-            orderBy: { createdAt: 'desc' },
-            include: { plan: { select: { code: true, name: true } } },
-          }),
-          ownerUserId:
-            (await tx.company.findUnique({ where: { id: tenant.company.id }, select: { ownerUserId: true } }))
-              ?.ownerUserId ?? null,
-        }))
-      : db.system(async (tx) => ({
-          user: await findUser(tx, null, claims.authUserId),
-          subscription: null,
-          ownerUserId: null,
-        })),
+  const { user, subscription, ownerUserId, resellerStatus } = await cached(
+    `actor:${companyId ?? 'platform'}:${claims.authUserId}`,
+    () =>
+      tenant.kind === 'COMPANY'
+        ? db.system(async (tx) => ({
+            // Membership lookup by (company, auth user) – same filter as before, plus the company's
+            // reseller status (a company managed by a suspended reseller is read-only).
+            user: await findUser(tx, companyId, claims.authUserId),
+            subscription: await tx.subscription.findFirst({
+              where: { companyId: tenant.company.id },
+              orderBy: { createdAt: 'desc' },
+              include: { plan: { select: { code: true, name: true } } },
+            }),
+            ownerUserId:
+              (await tx.company.findUnique({ where: { id: tenant.company.id }, select: { ownerUserId: true } }))
+                ?.ownerUserId ?? null,
+            resellerStatus:
+              (
+                await tx.resellerAgency.findFirst({
+                  where: { companyId: tenant.company.id, detachedAt: null },
+                  select: { reseller: { select: { status: true } } },
+                })
+              )?.reseller.status ?? null,
+          }))
+        : db.system(async (tx) => ({
+            user: await findUser(tx, null, claims.authUserId),
+            subscription: null,
+            ownerUserId: null,
+            resellerStatus: null,
+          })),
   );
 
-  if (!user) {
+  // Reseller users inside one of their companies (never cached: access is re-checked every request,
+  // and RLS re-checks it on every query).
+  if (tenant.kind === 'COMPANY' && (!user || user.resellerUserId)) {
+    const partner = await resolvePartnerAccess(req, tenant.company.id, claims.authUserId);
+    if (partner) {
+      req.actor = partner.actor;
+      req.subscription = companyAccess(subscription, resellerStatus, (await getSettings()).graceDays);
+      return runWithScope({ brokerId: null, actorUserId: partner.actor.userId, resellerUserId: partner.resellerUserId }, () =>
+        next(),
+      );
+    }
+  }
+
+  if (!user || user.resellerUserId) {
     throw forbidden(
       tenant.kind === 'COMPANY'
         ? 'Your account does not have access to this company.'
@@ -117,10 +143,21 @@ export const authenticate: RequestHandler = async (req, _res, next) => {
     isOwner,
     brokerId: user.brokerProfile?.id ?? null,
   };
-  if (tenant.kind === 'COMPANY') req.subscription = summarize(subscription, new Date(), (await getSettings()).graceDays);
-  // Everything after this point (and every db.tenant() it makes) runs in the actor's data scope.
-  runWithScope({ brokerId }, () => next());
+  if (tenant.kind === 'COMPANY') req.subscription = companyAccess(subscription, resellerStatus, (await getSettings()).graceDays);
+  // Everything after this point (and every db.*() it makes) runs in the actor's data scope.
+  runWithScope({ brokerId, actorUserId: user.id }, () => next());
 };
+
+/** Subscription summary; a company whose reseller is not ACTIVE is read-only (data is kept). */
+function companyAccess(
+  subscription: Parameters<typeof summarize>[0],
+  resellerStatus: string | null,
+  graceDays: number,
+) {
+  const summary = summarize(subscription, new Date(), graceDays);
+  if (resellerStatus && resellerStatus !== 'ACTIVE') summary.access = 'READ_ONLY';
+  return summary;
+}
 
 /** Requires every listed permission. Always enforced on the server. */
 export function requirePermission(...required: PermissionKey[]): RequestHandler {

@@ -30,6 +30,9 @@ export const PERMISSION_CATALOG = [
   { key: 'platform:reports:read', module: 'reports', scope: 'PLATFORM', description: 'View platform revenue and usage reports' },
   { key: 'platform:audit:read', module: 'audit-logs', scope: 'PLATFORM', description: 'View platform audit logs' },
   { key: 'platform:settings:manage', module: 'settings', scope: 'PLATFORM', description: 'Manage platform settings' },
+  { key: 'platform:resellers:read', module: 'resellers', scope: 'PLATFORM', description: 'View resellers, their companies and documents' },
+  { key: 'platform:resellers:manage', module: 'resellers', scope: 'PLATFORM', description: 'Approve, suspend and edit resellers; add, move and detach companies' },
+  { key: 'platform:reseller_billing:manage', module: 'resellers', scope: 'PLATFORM', description: 'Partner packages, licence invoices and reseller payments' },
 
   // ---------- company ----------
   { key: 'dashboard:view', module: 'dashboard', scope: 'COMPANY', description: 'View the company dashboard' },
@@ -93,9 +96,24 @@ export const PLATFORM_PERMISSION_KEYS = PERMISSION_CATALOG.filter((p) => p.scope
 export const OWNER_PERMISSION_KEYS = COMPANY_PERMISSION_KEYS.filter((k) => !k.startsWith('self:'));
 const companyAdmin = OWNER_PERMISSION_KEYS.filter((k) => !(OWNER_ONLY_PERMISSIONS as readonly string[]).includes(k));
 
+/**
+ * What a reseller user may do inside one of the reseller's companies: Company Admin powers, never
+ * the owner-only ones (roles, ownership transfer, closure – guarded by isOwner as well) and not the
+ * platform subscription checkout (reseller-managed companies are billed by their reseller).
+ */
+export const PARTNER_COMPANY_PERMISSIONS: PermissionKey[] = companyAdmin.filter((k) => k !== 'subscription:manage');
+
 /** Default permissions per built-in role. Copied into each company's roles when the company is created. */
 export const DEFAULT_ROLE_PERMISSIONS: Record<PlatformRoleKey | CompanyRoleKey, PermissionKey[]> = {
   SUPER_ADMIN: PLATFORM_PERMISSION_KEYS,
+  FINANCE: [
+    'platform:companies:read',
+    'platform:payments:read',
+    'platform:reports:read',
+    'platform:resellers:read',
+    'platform:reseller_billing:manage',
+  ],
+  SUPPORT: ['platform:companies:read', 'platform:support:manage', 'platform:resellers:read'],
   OWNER: OWNER_PERMISSION_KEYS,
   COMPANY_ADMIN: companyAdmin,
   MANAGER: [

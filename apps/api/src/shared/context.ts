@@ -27,6 +27,8 @@ export interface Actor {
   isOwner: boolean;
   /** Broker profile id when the user is a broker (null otherwise). */
   brokerId: string | null;
+  /** Set when a reseller user works inside one of their companies (see partner-access.ts). */
+  partner?: { resellerUserId: string; resellerId: string; resellerName: string };
 }
 
 declare global {

@@ -346,6 +346,10 @@ model Company {
   promoHistory   PromotionHistory[]
   commissions    Commission[]
   payouts        CommissionPayout[]
+  resellerLinks      ResellerAgency[]
+  resellerAssignments ResellerUserAgency[]
+  resellerTickets    ResellerSupportTicket[]
+  agencyDocuments    AgencyDocument[]
 
   @@map("companies")
 }
@@ -380,8 +384,14 @@ model User {
   lastLoginAt DateTime?  @map("last_login_at") @db.Timestamptz(6)
   createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  /// Set only for the hidden "partner support" user of a reseller user inside this company
+  /// (server-managed; the company cannot edit these users).
+  resellerUserId String? @map("reseller_user_id") @db.Uuid
 
   company       Company?         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  resellerUser  ResellerUser?    @relation(fields: [resellerUserId], references: [id], onDelete: Restrict)
+  resellerPaymentsRecorded ResellerPayment[]
+  resellerTicketsAssigned  ResellerSupportTicket[] @relation("ResellerTicketAssignedTo")
   userRoles     UserRole[]       @relation("UserRoleUser")
   assignedRoles UserRole[]       @relation("UserRoleAssignedBy")
   notifications Notification[]
@@ -396,6 +406,7 @@ model User {
   expensesCreated Expense[] @relation("ExpenseCreatedBy")
 
   // Platform users (company_id IS NULL) get partial unique indexes in the RLS migration.
+  @@unique([companyId, resellerUserId])
   @@unique([companyId, authUserId])
   @@unique([companyId, email])
   @@unique([id, companyId])
@@ -1561,4 +1572,500 @@ model CommissionPayout {
   @@unique([id, companyId])
   @@index([companyId, status])
   @@map("commission_payouts")
+}
+
+
+// =====================================================================================
+// Reseller (white-label partner) module. Access rules, guard triggers and partial indexes
+// live in prisma/migrations/20261119000000_reseller_core.
+// =====================================================================================
+
+enum ResellerStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  REJECTED
+  CANCELLED
+}
+
+enum ResellerUserRole {
+  RESELLER_ADMIN
+  SUB_RESELLER_ADMIN
+}
+
+enum ResellerDomainStatus {
+  PENDING
+  VERIFIED
+  FAILED
+  EXPIRED
+}
+
+enum ResellerInvoiceStatus {
+  ISSUED
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+  VOID
+}
+
+enum ResellerInvoiceItemKind {
+  BASE
+  EXTRA_COMPANIES
+  MESSAGE_USAGE
+  ADJUSTMENT
+}
+
+enum PartnerDocumentType {
+  GST_CERTIFICATE
+  PAN_CARD
+  ADDRESS_PROOF
+  ID_PROOF
+  AGREEMENT
+  OTHER
+}
+
+enum DocumentReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum AuditActorType {
+  PLATFORM_USER
+  RESELLER_USER
+  COMPANY_USER
+  SYSTEM
+  PUBLIC
+}
+
+/// Partner package: what the platform charges a reseller. includedCompanies null = custom (Enterprise).
+model ResellerPlan {
+  id                String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code              String     @unique
+  name              String
+  description       String?
+  includedCompanies Int?       @map("included_companies")
+  monthlyPrice      Decimal    @map("monthly_price") @db.Decimal(12, 2)
+  annualPrice       Decimal    @map("annual_price") @db.Decimal(12, 2)
+  extraCompanyPrice Decimal    @default(0) @map("extra_company_price") @db.Decimal(12, 2)
+  currency          String     @default("INR") @db.Char(3)
+  isCustom          Boolean    @default(false) @map("is_custom")
+  isFeatured        Boolean    @default(false) @map("is_featured")
+  isPublic          Boolean    @default(true) @map("is_public")
+  status            PlanStatus @default(ACTIVE)
+  sortOrder         Int        @default(0) @map("sort_order")
+  features          Json       @default("[]")
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  subscriptions ResellerSubscription[]
+  invoices      ResellerInvoice[]
+
+  @@map("reseller_plans")
+}
+
+model Reseller {
+  id                  String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// Locked after creation (guard trigger).
+  slug                String         @unique
+  name                String
+  legalName           String?        @map("legal_name")
+  email               String
+  phone               String?
+  gstin               String?
+  pan                 String?
+  address             String?
+  city                String?
+  state               String?
+  pincode             String?
+  /// Changed by the platform only (guard trigger).
+  status              ResellerStatus @default(PENDING)
+  ownerResellerUserId String?        @unique @map("owner_reseller_user_id") @db.Uuid
+  expectedCompanies   Int?           @map("expected_companies")
+  applicationNote     String?        @map("application_note")
+  approvedAt          DateTime?      @map("approved_at") @db.Timestamptz(6)
+  approvedById        String?        @map("approved_by_id") @db.Uuid
+  rejectedAt          DateTime?      @map("rejected_at") @db.Timestamptz(6)
+  rejectionReason     String?        @map("rejection_reason")
+  suspendedAt         DateTime?      @map("suspended_at") @db.Timestamptz(6)
+  suspensionReason    String?        @map("suspension_reason")
+  archivedAt          DateTime?      @map("archived_at") @db.Timestamptz(6)
+  createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  owner         ResellerUser?           @relation("ResellerOwner", fields: [ownerResellerUserId], references: [id], onDelete: Restrict)
+  users         ResellerUser[]          @relation("ResellerMembers")
+  agencies      ResellerAgency[]
+  assignments   ResellerUserAgency[]
+  subscription  ResellerSubscription?
+  branding      ResellerBranding?
+  domains       ResellerDomain[]
+  invoices      ResellerInvoice[]
+  payments      ResellerPayment[]
+  notifications ResellerNotification[]
+  tickets       ResellerSupportTicket[]
+  auditLogs     ResellerAuditLog[]
+  documents     ResellerDocument[]
+  agencyDocs    AgencyDocument[]
+
+  @@index([status])
+  @@map("resellers")
+}
+
+/// A person working for a reseller. One Supabase Auth user belongs to at most one reseller.
+model ResellerUser {
+  id          String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  resellerId  String           @map("reseller_id") @db.Uuid
+  authUserId  String           @unique @map("auth_user_id") @db.Uuid
+  email       String           @unique
+  fullName    String           @map("full_name")
+  phone       String?
+  role        ResellerUserRole @default(SUB_RESELLER_ADMIN)
+  status      UserStatus       @default(ACTIVE)
+  lastLoginAt DateTime?        @map("last_login_at") @db.Timestamptz(6)
+  invitedById String?          @map("invited_by_id") @db.Uuid
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  reseller      Reseller               @relation("ResellerMembers", fields: [resellerId], references: [id], onDelete: Restrict)
+  ownerOf       Reseller?              @relation("ResellerOwner")
+  invitedBy     ResellerUser?          @relation("ResellerUserInvites", fields: [invitedById], references: [id], onDelete: SetNull)
+  invited       ResellerUser[]         @relation("ResellerUserInvites")
+  assignments   ResellerUserAgency[]
+  companyUsers  User[]
+  notifications ResellerNotification[]
+  tickets       ResellerSupportTicket[]
+  documents     ResellerDocument[]
+
+  @@unique([id, resellerId])
+  @@index([resellerId])
+  @@map("reseller_users")
+}
+
+/// Company ↔ reseller link. Detached links are kept as history; one current link per company.
+model ResellerAgency {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  resellerId     String         @map("reseller_id") @db.Uuid
+  companyId      String         @map("company_id") @db.Uuid
+  addedByType    AuditActorType @default(SYSTEM) @map("added_by_type")
+  addedById      String?        @map("added_by_id") @db.Uuid
+  note           String?
+  attachedAt     DateTime       @default(now()) @map("attached_at") @db.Timestamptz(6)
+  detachedAt     DateTime?      @map("detached_at") @db.Timestamptz(6)
+  detachedReason String?        @map("detached_reason")
+
+  reseller Reseller @relation(fields: [resellerId], references: [id], onDelete: Restrict)
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@index([resellerId])
+  @@index([companyId])
+  @@map("reseller_agencies")
+}
+
+/// Companies assigned to a sub-reseller admin.
+model ResellerUserAgency {
+  resellerUserId String   @map("reseller_user_id") @db.Uuid
+  companyId      String   @map("company_id") @db.Uuid
+  /// Copied from the reseller user by trigger.
+  resellerId     String   @map("reseller_id") @db.Uuid
+  assignedById   String?  @map("assigned_by_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  resellerUser ResellerUser @relation(fields: [resellerUserId, resellerId], references: [id, resellerId], onDelete: Cascade)
+  company      Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  reseller     Reseller     @relation(fields: [resellerId], references: [id], onDelete: Restrict)
+
+  @@id([resellerUserId, companyId])
+  @@index([companyId])
+  @@index([resellerId])
+  @@map("reseller_user_agencies")
+}
+
+/// The reseller's licence. One row per reseller, changed in place.
+model ResellerSubscription {
+  id                      String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  resellerId              String             @unique @map("reseller_id") @db.Uuid
+  planId                  String             @map("plan_id") @db.Uuid
+  status                  SubscriptionStatus
+  billingCycle            BillingCycle       @default(MONTHLY) @map("billing_cycle")
+  customMonthlyPrice      Decimal?           @map("custom_monthly_price") @db.Decimal(12, 2)
+  customAnnualPrice       Decimal?           @map("custom_annual_price") @db.Decimal(12, 2)
+  customIncludedCompanies Int?               @map("custom_included_companies")
+  customExtraCompanyPrice Decimal?           @map("custom_extra_company_price") @db.Decimal(12, 2)
+  currentPeriodStart      DateTime           @map("current_period_start") @db.Timestamptz(6)
+  currentPeriodEnd        DateTime           @map("current_period_end") @db.Timestamptz(6)
+  trialEndsAt             DateTime?          @map("trial_ends_at") @db.Timestamptz(6)
+  graceEndsAt             DateTime?          @map("grace_ends_at") @db.Timestamptz(6)
+  cancelledAt             DateTime?          @map("cancelled_at") @db.Timestamptz(6)
+  createdAt               DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  reseller Reseller          @relation(fields: [resellerId], references: [id], onDelete: Restrict)
+  plan     ResellerPlan      @relation(fields: [planId], references: [id], onDelete: Restrict)
+  invoices ResellerInvoice[]
+
+  @@index([status])
+  @@map("reseller_subscriptions")
+}
+
+model ResellerBranding {
+  resellerId      String   @id @map("reseller_id") @db.Uuid
+  displayName     String?  @map("display_name")
+  logoObjectKey   String?  @map("logo_object_key")
+  primaryColor    String?  @map("primary_color")
+  accentColor     String?  @map("accent_color")
+  supportEmail    String?  @map("support_email")
+  supportPhone    String?  @map("support_phone")
+  supportWhatsapp String?  @map("support_whatsapp")
+  websiteUrl      String?  @map("website_url")
+  reraNumber      String?  @map("rera_number")
+  footerText      String?  @map("footer_text")
+  showPoweredBy   Boolean  @default(true) @map("show_powered_by")
+  updatedById     String?  @map("updated_by_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  reseller Reseller @relation(fields: [resellerId], references: [id], onDelete: Restrict)
+
+  @@map("reseller_branding")
+}
+
+/// Reseller custom domain. Verification fields are written by the server only (guard trigger).
+model ResellerDomain {
+  id                String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  resellerId        String               @map("reseller_id") @db.Uuid
+  hostname          String               @unique
+  status            ResellerDomainStatus @default(PENDING)
+  verificationToken String               @default(dbgenerated("(replace((gen_random_uuid())::text, '-'::text, ''::text) || replace((gen_random_uuid())::text, '-'::text, ''::text))")) @map("verification_token")
+  isPrimary         Boolean              @default(false) @map("is_primary")
+  verifiedAt        DateTime?            @map("verified_at") @db.Timestamptz(6)
+  lastCheckedAt     DateTime?            @map("last_checked_at") @db.Timestamptz(6)
+  checkCount        Int                  @default(0) @map("check_count")
+  lastError         String?              @map("last_error")
+  /// Unverified claims expire 72 h after they are made.
+  expiresAt         DateTime?            @map("expires_at") @db.Timestamptz(6)
+  vercelAttachedAt  DateTime?            @map("vercel_attached_at") @db.Timestamptz(6)
+  vercelStatus      String?              @map("vercel_status")
+  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  reseller Reseller @relation(fields: [resellerId], references: [id], onDelete: Restrict)
+
+  @@index([resellerId])
+  @@map("reseller_domains")
+}
+
+/// Licence invoice. Amounts and period are locked once issued (guard trigger); one per period.
+model ResellerInvoice {
+  id                String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  resellerId        String                @map("reseller_id") @db.Uuid
+  subscriptionId    String?               @map("subscription_id") @db.Uuid
+  invoiceNumber     String                @unique @map("invoice_number")
+  planId            String?               @map("plan_id") @db.Uuid
+  planName          String                @map("plan_name")
+  billingCycle      BillingCycle          @map("billing_cycle")
+  periodStart       DateTime              @map("period_start") @db.Timestamptz(6)
+  periodEnd         DateTime              @map("period_end") @db.Timestamptz(6)
+  includedCompanies Int                   @map("included_companies")
+  billableCompanies Int                   @map("billable_companies")
+  extraCompanies    Int                   @map("extra_companies")
+  baseAmount        Decimal               @map("base_amount") @db.Decimal(12, 2)
+  extraAmount       Decimal               @default(0) @map("extra_amount") @db.Decimal(12, 2)
+  usageAmount       Decimal               @default(0) @map("usage_amount") @db.Decimal(12, 2)
+  subtotal          Decimal               @db.Decimal(12, 2)
+  gstRate           Decimal               @default(0) @map("gst_rate") @db.Decimal(5, 2)
+  taxAmount         Decimal               @default(0) @map("tax_amount") @db.Decimal(12, 2)
+  totalAmount       Decimal               @map("total_amount") @db.Decimal(12, 2)
+  amountPaid        Decimal               @default(0) @map("amount_paid") @db.Decimal(12, 2)
+  currency          String                @default("INR") @db.Char(3)
+  status            ResellerInvoiceStatus @default(ISSUED)
+  issuedAt          DateTime              @default(now()) @map("issued_at") @db.Timestamptz(6)
+  dueDate           DateTime              @map("due_date") @db.Timestamptz(6)
+  paidAt            DateTime?             @map("paid_at") @db.Timestamptz(6)
+  voidedAt          DateTime?             @map("voided_at") @db.Timestamptz(6)
+  voidReason        String?               @map("void_reason")
+  voidedById        String?               @map("voided_by_id") @db.Uuid
+  pdfObjectKey      String?               @map("pdf_object_key")
+  sellerSnapshot    Json?                 @map("seller_snapshot")
+  buyerSnapshot     Json?                 @map("buyer_snapshot")
+  createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  reseller     Reseller              @relation(fields: [resellerId], references: [id], onDelete: Restrict)
+  subscription ResellerSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  plan         ResellerPlan?         @relation(fields: [planId], references: [id], onDelete: SetNull)
+  items        ResellerInvoiceItem[]
+  payments     ResellerPayment[]
+
+  @@unique([id, resellerId])
+  @@unique([resellerId, periodStart])
+  @@index([status, dueDate])
+  @@map("reseller_invoices")
+}
+
+/// Append-only.
+model ResellerInvoiceItem {
+  id          String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  invoiceId   String                  @map("invoice_id") @db.Uuid
+  resellerId  String                  @map("reseller_id") @db.Uuid
+  kind        ResellerInvoiceItemKind
+  description String
+  quantity    Decimal                 @db.Decimal(12, 2)
+  unitPrice   Decimal                 @map("unit_price") @db.Decimal(12, 2)
+  amount      Decimal                 @db.Decimal(12, 2)
+  sortOrder   Int                     @default(0) @map("sort_order")
+  createdAt   DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  invoice ResellerInvoice @relation(fields: [invoiceId, resellerId], references: [id, resellerId], onDelete: Restrict)
+
+  @@index([invoiceId])
+  @@map("reseller_invoice_items")
+}
+
+/// Append-only. A UTR / bank reference can be used once (functional unique index).
+model ResellerPayment {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  resellerId     String        @map("reseller_id") @db.Uuid
+  invoiceId      String        @map("invoice_id") @db.Uuid
+  amount         Decimal       @db.Decimal(12, 2)
+  method         PaymentMethod
+  reference      String
+  idempotencyKey String        @unique @map("idempotency_key")
+  paidOn         DateTime      @map("paid_on") @db.Date
+  notes          String?
+  recordedById   String?       @map("recorded_by_id") @db.Uuid
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  reseller   Reseller        @relation(fields: [resellerId], references: [id], onDelete: Restrict)
+  invoice    ResellerInvoice @relation(fields: [invoiceId, resellerId], references: [id, resellerId], onDelete: Restrict)
+  recordedBy User?           @relation(fields: [recordedById], references: [id], onDelete: Restrict)
+
+  @@index([invoiceId])
+  @@index([resellerId])
+  @@map("reseller_payments")
+}
+
+model ResellerNotification {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  resellerId     String    @map("reseller_id") @db.Uuid
+  resellerUserId String?   @map("reseller_user_id") @db.Uuid
+  type           String
+  title          String
+  body           String?
+  link           String?
+  dedupeKey      String?   @map("dedupe_key")
+  readAt         DateTime? @map("read_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  reseller     Reseller      @relation(fields: [resellerId], references: [id], onDelete: Restrict)
+  resellerUser ResellerUser? @relation(fields: [resellerUserId], references: [id], onDelete: Cascade)
+
+  @@unique([resellerId, dedupeKey])
+  @@index([resellerId, createdAt(sort: Desc)])
+  @@map("reseller_notifications")
+}
+
+model ResellerSupportTicket {
+  id           String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  resellerId   String                @map("reseller_id") @db.Uuid
+  companyId    String?               @map("company_id") @db.Uuid
+  raisedById   String?               @map("raised_by_id") @db.Uuid
+  subject      String
+  description  String
+  status       SupportTicketStatus   @default(OPEN)
+  priority     SupportTicketPriority @default(MEDIUM)
+  assignedToId String?               @map("assigned_to_id") @db.Uuid
+  resolvedAt   DateTime?             @map("resolved_at") @db.Timestamptz(6)
+  createdAt    DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  reseller   Reseller      @relation(fields: [resellerId], references: [id], onDelete: Restrict)
+  company    Company?      @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  raisedBy   ResellerUser? @relation(fields: [raisedById], references: [id], onDelete: SetNull)
+  assignedTo User?         @relation("ResellerTicketAssignedTo", fields: [assignedToId], references: [id], onDelete: SetNull)
+
+  @@index([resellerId, status])
+  @@map("reseller_support_tickets")
+}
+
+/// Append-only.
+model ResellerAuditLog {
+  id                  String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  resellerId          String?        @map("reseller_id") @db.Uuid
+  companyId           String?        @map("company_id") @db.Uuid
+  actorType           AuditActorType @map("actor_type")
+  actorUserId         String?        @map("actor_user_id") @db.Uuid
+  actorResellerUserId String?        @map("actor_reseller_user_id") @db.Uuid
+  actorEmail          String?        @map("actor_email")
+  action              String
+  entityType          String         @map("entity_type")
+  entityId            String?        @map("entity_id")
+  metadata            Json?
+  ipAddress           String?        @map("ip_address")
+  userAgent           String?        @map("user_agent")
+  createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  reseller Reseller? @relation(fields: [resellerId], references: [id], onDelete: Restrict)
+
+  @@index([resellerId, createdAt(sort: Desc)])
+  @@index([companyId, createdAt(sort: Desc)])
+  @@map("reseller_audit_logs")
+}
+
+/// Reseller KYC documents (private bucket; object keys start with the reseller id).
+model ResellerDocument {
+  id             String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  resellerId     String               @map("reseller_id") @db.Uuid
+  docType        PartnerDocumentType  @map("doc_type")
+  title          String
+  bucket         String
+  objectKey      String               @map("object_key")
+  originalName   String               @map("original_name")
+  mimeType       String               @map("mime_type")
+  sizeBytes      Int                  @map("size_bytes")
+  checksumSha256 String?              @map("checksum_sha256")
+  status         DocumentReviewStatus @default(PENDING)
+  reviewNote     String?              @map("review_note")
+  reviewedById   String?              @map("reviewed_by_id") @db.Uuid
+  reviewedAt     DateTime?            @map("reviewed_at") @db.Timestamptz(6)
+  uploadedById   String?              @map("uploaded_by_id") @db.Uuid
+  archivedAt     DateTime?            @map("archived_at") @db.Timestamptz(6)
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  reseller   Reseller      @relation(fields: [resellerId], references: [id], onDelete: Restrict)
+  uploadedBy ResellerUser? @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@unique([bucket, objectKey])
+  @@index([resellerId])
+  @@map("reseller_documents")
+}
+
+/// Company-level papers (agreement with the reseller, owner ID proofs). Keys start with the company id.
+model AgencyDocument {
+  id                       String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId                String               @map("company_id") @db.Uuid
+  resellerId               String?              @map("reseller_id") @db.Uuid
+  docType                  PartnerDocumentType  @map("doc_type")
+  title                    String
+  bucket                   String
+  objectKey                String               @map("object_key")
+  originalName             String               @map("original_name")
+  mimeType                 String               @map("mime_type")
+  sizeBytes                Int                  @map("size_bytes")
+  checksumSha256           String?              @map("checksum_sha256")
+  status                   DocumentReviewStatus @default(PENDING)
+  reviewNote               String?              @map("review_note")
+  reviewedById             String?              @map("reviewed_by_id") @db.Uuid
+  reviewedAt               DateTime?            @map("reviewed_at") @db.Timestamptz(6)
+  uploadedByUserId         String?              @map("uploaded_by_user_id") @db.Uuid
+  uploadedByResellerUserId String?              @map("uploaded_by_reseller_user_id") @db.Uuid
+  archivedAt               DateTime?            @map("archived_at") @db.Timestamptz(6)
+  createdAt                DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company  Company   @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  reseller Reseller? @relation(fields: [resellerId], references: [id], onDelete: Restrict)
+
+  @@unique([bucket, objectKey])
+  @@index([companyId])
+  @@map("agency_documents")
 }

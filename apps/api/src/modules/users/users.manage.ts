@@ -106,7 +106,11 @@ export async function updateUser(req: Request, companyId: string, actor: Actor, 
       },
     });
     if (!user) throw notFound('User');
+    if (user.resellerUserId) throw forbidden('Partner support accounts are managed by your partner.', 'PARTNER_USER_LOCKED');
     if (input.status === 'DISABLED' && id === actor.userId) throw badRequest('You cannot disable your own account.');
+    if (input.roleIds !== undefined && id === actor.userId && !actor.isOwner) {
+      throw forbidden('You cannot change your own roles.', 'SELF_ROLE_CHANGE');
+    }
 
     const isOwner = (await ownerIdOf(tx, companyId)) === id;
     if (isOwner) {

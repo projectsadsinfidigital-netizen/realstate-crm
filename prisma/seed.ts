@@ -18,6 +18,8 @@ import {
   COMPANY_ROLE_KEYS,
   DEFAULT_ROLE_PERMISSIONS,
   PERMISSION_CATALOG,
+  PLATFORM_ROLE_KEYS,
+  RESELLER_SETTING_DEFAULTS,
   ROLE_LABELS,
   type CompanyRoleKey,
 } from '@rems/shared-types';
@@ -76,6 +78,38 @@ const PLANS = [
   { code: 'COMMERCIAL', name: 'Commercial', monthlyPrice: '15999.00', annualPrice: '159990.00', sortOrder: 2 },
   { code: 'ENTERPRISE', name: 'Enterprise', monthlyPrice: '21999.00', annualPrice: '219990.00', sortOrder: 3 },
 ];
+
+/**
+ * Partner packages agreed on 2026-11-19 (INR, GST extra; annual = 10 × monthly). Enterprise is
+ * custom: includedCompanies null, the price is set per reseller (floor shown on the website).
+ */
+const RESELLER_PLANS = [
+  {
+    code: 'STARTER_PARTNER', name: 'Starter Partner', includedCompanies: 5, monthlyPrice: '1999.00',
+    annualPrice: '19990.00', extraCompanyPrice: '399.00', sortOrder: 1, isFeatured: false, isCustom: false,
+  },
+  {
+    code: 'PARTNER_20', name: 'Partner 20', includedCompanies: 20, monthlyPrice: '4999.00',
+    annualPrice: '49990.00', extraCompanyPrice: '299.00', sortOrder: 2, isFeatured: true, isCustom: false,
+  },
+  {
+    code: 'PRO_PARTNER', name: 'Pro Partner', includedCompanies: 50, monthlyPrice: '9999.00',
+    annualPrice: '99990.00', extraCompanyPrice: '199.00', sortOrder: 3, isFeatured: false, isCustom: false,
+  },
+  {
+    code: 'ENTERPRISE_PARTNER', name: 'Enterprise', includedCompanies: null, monthlyPrice: '17999.00',
+    annualPrice: '179990.00', extraCompanyPrice: '0.00', sortOrder: 4, isFeatured: false, isCustom: true,
+  },
+];
+
+export const DEMO_RESELLER = {
+  slug: 'metro',
+  name: 'Metro Realty Partners',
+  users: [
+    { role: 'RESELLER_ADMIN' as const, email: 'metro.admin@example.com', fullName: 'Metro Admin', authUserId: '00000000-0000-4000-8000-300000000001' },
+    { role: 'SUB_RESELLER_ADMIN' as const, email: 'metro.staff@example.com', fullName: 'Metro Staff', authUserId: '00000000-0000-4000-8000-300000000002' },
+  ],
+};
 
 // ------------------------------------------------------------------ Supabase Auth linking
 
@@ -157,6 +191,7 @@ const addDays = (d: Date, n: number) => new Date(d.getTime() + n * 86_400_000);
 
 export async function runSeed(prisma: PrismaClient, opts: { log?: boolean } = {}) {
   const log = opts.log ? console.log : () => {};
+  const now0 = new Date();
   const linker = supabaseAuthLinker();
   const authId = (email: string, fallback: string) => (linker ? linker.resolve(email, fallback) : fallback);
   log(linker ? 'Linking demo users to Supabase Auth.' : 'Supabase admin env not set: using placeholder auth ids.');
@@ -178,13 +213,16 @@ export async function runSeed(prisma: PrismaClient, opts: { log?: boolean } = {}
     });
   }
 
-  // Platform role + Super Admin
-  const superRole =
-    (await prisma.role.findFirst({ where: { companyId: null, key: 'SUPER_ADMIN' } })) ??
-    (await prisma.role.create({
-      data: { key: 'SUPER_ADMIN', name: ROLE_LABELS.SUPER_ADMIN, scope: 'PLATFORM', isSystem: true },
-    }));
-  await syncRolePermissions(superRole.id, DEFAULT_ROLE_PERMISSIONS.SUPER_ADMIN);
+  // Platform roles (Super Admin, Finance, Support) + Super Admin user
+  const platformRoleIds = new Map<string, string>();
+  for (const key of PLATFORM_ROLE_KEYS) {
+    const role =
+      (await prisma.role.findFirst({ where: { companyId: null, key } })) ??
+      (await prisma.role.create({ data: { key, name: ROLE_LABELS[key], scope: 'PLATFORM', isSystem: true } }));
+    await syncRolePermissions(role.id, DEFAULT_ROLE_PERMISSIONS[key]);
+    platformRoleIds.set(key, role.id);
+  }
+  const superRole = { id: platformRoleIds.get('SUPER_ADMIN')! };
 
   const superAuthId = await authId(DEMO_SUPER_ADMIN.email, DEMO_SUPER_ADMIN.authUserId);
   const existingSuper = await prisma.user.findFirst({ where: { companyId: null, email: DEMO_SUPER_ADMIN.email } });
@@ -210,9 +248,70 @@ export async function runSeed(prisma: PrismaClient, opts: { log?: boolean } = {}
     sellerGstin: '',
     sellerAddress: '',
   };
-  for (const [key, value] of Object.entries(SETTINGS)) {
+  const resellerSettings = RESELLER_SETTING_DEFAULTS as unknown as Record<string, Prisma.InputJsonValue>;
+  for (const [key, value] of Object.entries({ ...SETTINGS, ...resellerSettings })) {
     await prisma.platformSetting.upsert({ where: { key }, create: { key, value }, update: {} });
   }
+
+  // Partner packages (only created if missing – the Super Admin edits them later).
+  const resellerPlanIds = new Map<string, string>();
+  for (const p of RESELLER_PLANS) {
+    const plan = await prisma.resellerPlan.upsert({
+      where: { code: p.code },
+      create: {
+        ...p,
+        monthlyPrice: new Prisma.Decimal(p.monthlyPrice),
+        annualPrice: new Prisma.Decimal(p.annualPrice),
+        extraCompanyPrice: new Prisma.Decimal(p.extraCompanyPrice),
+      },
+      update: {},
+    });
+    resellerPlanIds.set(p.code, plan.id);
+  }
+
+  // Demo reseller (no companies yet – partners add them from the reseller portal).
+  const reseller = await prisma.reseller.upsert({
+    where: { slug: DEMO_RESELLER.slug },
+    create: {
+      slug: DEMO_RESELLER.slug,
+      name: DEMO_RESELLER.name,
+      email: DEMO_RESELLER.users[0]!.email,
+      city: 'Mumbai',
+      state: 'Maharashtra',
+      status: 'ACTIVE',
+      approvedAt: now0,
+    },
+    update: {},
+  });
+  for (const u of DEMO_RESELLER.users) {
+    const authUserId = await authId(u.email, u.authUserId);
+    await prisma.resellerUser.upsert({
+      where: { email: u.email },
+      create: { resellerId: reseller.id, authUserId, email: u.email, fullName: u.fullName, role: u.role },
+      update: { authUserId },
+    });
+  }
+  if (!reseller.ownerResellerUserId) {
+    const owner = await prisma.resellerUser.findUniqueOrThrow({ where: { email: DEMO_RESELLER.users[0]!.email } });
+    await prisma.reseller.update({ where: { id: reseller.id }, data: { ownerResellerUserId: owner.id } });
+  }
+  await prisma.resellerSubscription.upsert({
+    where: { resellerId: reseller.id },
+    create: {
+      resellerId: reseller.id,
+      planId: resellerPlanIds.get('PARTNER_20')!,
+      status: 'ACTIVE',
+      billingCycle: 'MONTHLY',
+      currentPeriodStart: now0,
+      currentPeriodEnd: addMonths(now0, 1),
+    },
+    update: {},
+  });
+  await prisma.resellerBranding.upsert({
+    where: { resellerId: reseller.id },
+    create: { resellerId: reseller.id, displayName: DEMO_RESELLER.name, primaryColor: '#0f766e', supportPhone: '+91 90000 00000' },
+    update: {},
+  });
 
   // Plans
   const plans = new Map<string, string>();
