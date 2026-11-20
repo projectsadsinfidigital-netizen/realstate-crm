@@ -82,6 +82,8 @@ export const bookingListQuerySchema = paginationQuerySchema.extend({
   brokerId: z.uuid().optional(),
   from: dateString.optional(),
   to: dateString.optional(),
+  /** csv = complete details of every matching booking for Excel. */
+  format: z.enum(['json', 'csv']).optional(),
 });
 
 export const cancellationRequestSchema = z.object({

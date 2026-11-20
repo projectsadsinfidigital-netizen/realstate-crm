@@ -59,26 +59,31 @@ export async function loadBooking(tx: Tx, req: Request, companyId: string, id: s
   return b;
 }
 
+/** Filters shared by the list and the export (brokers are always limited to their own bookings). */
+function bookingWhere(companyId: string, scope: string | null, q: z.infer<typeof bookingListQuerySchema>): Prisma.BookingWhereInput {
+  return {
+    companyId,
+    ...(scope ? { brokerId: scope } : q.brokerId ? { brokerId: q.brokerId } : {}),
+    ...(q.status ? { status: q.status } : {}),
+    ...(q.projectId ? { projectId: q.projectId } : {}),
+    ...(q.customerId ? { customerId: q.customerId } : {}),
+    ...(q.from || q.to ? { bookingDate: { ...(q.from ? { gte: toDate(q.from)! } : {}), ...(q.to ? { lte: toDate(q.to)! } : {}) } } : {}),
+    ...(q.search
+      ? {
+          OR: [
+            { bookingNumber: { contains: q.search, mode: 'insensitive' } },
+            { customer: { fullName: { contains: q.search, mode: 'insensitive' } } },
+            { property: { propertyCode: { contains: q.search, mode: 'insensitive' } } },
+          ],
+        }
+      : {}),
+  };
+}
+
 export async function listBookings(req: Request, companyId: string, q: z.infer<typeof bookingListQuerySchema>): Promise<Paginated<BookingDto>> {
   return db.tenant(companyId, async (tx) => {
     const scope = await brokerScope(tx, req);
-    const where: Prisma.BookingWhereInput = {
-      companyId,
-      ...(scope ? { brokerId: scope } : q.brokerId ? { brokerId: q.brokerId } : {}),
-      ...(q.status ? { status: q.status } : {}),
-      ...(q.projectId ? { projectId: q.projectId } : {}),
-      ...(q.customerId ? { customerId: q.customerId } : {}),
-      ...(q.from || q.to ? { bookingDate: { ...(q.from ? { gte: toDate(q.from)! } : {}), ...(q.to ? { lte: toDate(q.to)! } : {}) } } : {}),
-      ...(q.search
-        ? {
-            OR: [
-              { bookingNumber: { contains: q.search, mode: 'insensitive' } },
-              { customer: { fullName: { contains: q.search, mode: 'insensitive' } } },
-              { property: { propertyCode: { contains: q.search, mode: 'insensitive' } } },
-            ],
-          }
-        : {}),
-    };
+    const where = bookingWhere(companyId, scope, q);
     const [rows, total] = await Promise.all([
       tx.booking.findMany({ where, include: bookingInclude, orderBy: { createdAt: 'desc' }, skip: (q.page - 1) * q.pageSize, take: q.pageSize }),
       tx.booking.count({ where }),
@@ -86,6 +91,108 @@ export async function listBookings(req: Request, companyId: string, q: z.infer<t
     const ledgers = await ledgersFor(tx, companyId, rows.map((r) => r.id));
     return { data: rows.map((r) => toBookingDto(r, ledgers.get(r.id)!)), page: q.page, pageSize: q.pageSize, total };
   });
+}
+
+// ------------------------------------------------------------------ export
+/** Spreadsheet cell: quoted, and formula-like text neutralised (CSV injection). */
+const csvCell = (v: unknown) => {
+  const s = v === null || v === undefined ? '' : String(v);
+  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return `"${safe.replace(/"/g, '""')}"`;
+};
+const money = (d: Prisma.Decimal | null | undefined) => (d ? d.toFixed(2) : '');
+const dayOf = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : '');
+export const BOOKINGS_EXPORT_LIMIT = 10_000;
+
+/**
+ * Complete booking details for Excel: one row per booking matching the same filters as the list
+ * (brokers: only their own). Money comes from the ledger, installment progress from allocating
+ * the net amount received oldest-first – the same figures the booking screen shows.
+ */
+export async function bookingsCsv(req: Request, companyId: string, q: z.infer<typeof bookingListQuerySchema>): Promise<string> {
+  const data = await db.tenant(
+    companyId,
+    async (tx) => {
+      const scope = await brokerScope(tx, req);
+      const rows = await tx.booking.findMany({
+        where: bookingWhere(companyId, scope, q),
+        orderBy: [{ bookingDate: 'desc' }, { createdAt: 'desc' }],
+        take: BOOKINGS_EXPORT_LIMIT,
+        include: {
+          property: {
+            select: {
+              propertyCode: true, propertyType: true, plotNumber: true, unitNumber: true, block: true, floorNumber: true,
+              area: true, areaUnit: true, carpetArea: true, builtUpArea: true, ratePerUnit: true, rateUnit: true, totalPrice: true,
+              facing: true, status: true, project: { select: { projectName: true, projectCode: true } }, layout: { select: { layoutName: true } },
+            },
+          },
+          customer: { select: { customerCode: true, fullName: true, mobile: true, email: true, address: true, city: true, state: true, pincode: true } },
+          broker: { select: { brokerCode: true, user: { select: { fullName: true } } } },
+        },
+      });
+      const ids = rows.map((r) => r.id);
+      const [ledgers, installments, allotments, cancellations, refunds] = await Promise.all([
+        ledgersFor(tx, companyId, ids),
+        tx.installment.findMany({ where: { companyId, bookingId: { in: ids }, cancelledAt: null } }),
+        tx.allotment.findMany({ where: { companyId, bookingId: { in: ids } } }),
+        tx.bookingCancellation.findMany({ where: { companyId, bookingId: { in: ids } }, orderBy: { createdAt: 'desc' } }),
+        tx.refund.findMany({ where: { companyId, bookingId: { in: ids } } }),
+      ]);
+      return { rows, ledgers, installments, allotments, cancellations, refunds };
+    },
+    { timeoutMs: 60_000 },
+  );
+
+  const byBooking = <T extends { bookingId: string }>(list: T[]) => {
+    const m = new Map<string, T[]>();
+    for (const x of list) m.set(x.bookingId, [...(m.get(x.bookingId) ?? []), x]);
+    return m;
+  };
+  const inst = byBooking(data.installments);
+  const allot = new Map(data.allotments.map((a) => [a.bookingId, a]));
+  const cancel = byBooking(data.cancellations); // newest first
+  const refs = byBooking(data.refunds);
+
+  const header = [
+    'Booking no.', 'Booking date', 'Booking status', 'Payment status', 'Project', 'Project code', 'Layout', 'Property code', 'Property type',
+    'Plot no.', 'Unit no.', 'Tower / block', 'Floor', 'Area', 'Area unit', 'Carpet area', 'Built-up area', 'Rate', 'Rate unit', 'List price',
+    'Facing', 'Property status', 'Customer code', 'Customer name', 'Mobile', 'Email', 'Address', 'Broker code', 'Broker',
+    'Agreed price', 'Booking amount', 'Approved adjustments', 'Total payable', 'Collected', 'Refunded', 'Net received',
+    'Pending verification', 'Outstanding', 'Installments', 'Installments paid', 'Installments overdue', 'Overdue amount',
+    'Next due date', 'Next due amount', 'Allotment no.', 'Allotment date', 'Confirmed on', 'Completed on', 'Cancelled on',
+    'Cancellation status', 'Cancellation reason', 'Refund agreed', 'Refunds paid', 'Refunds pending', 'Reference no.', 'Notes', 'Created at',
+  ];
+
+  const lines = data.rows.map((b) => {
+    const l = data.ledgers.get(b.id)!;
+    const schedule = allocate(inst.get(b.id) ?? [], l.netCollected);
+    const overdue = schedule.filter((i) => i.status === 'OVERDUE');
+    const next = schedule.find((i) => i.status !== 'PAID');
+    const c = cancel.get(b.id)?.[0];
+    const rf = refs.get(b.id) ?? [];
+    const sum = (xs: typeof rf) => xs.reduce((s, x) => s.add(x.amount), new Prisma.Decimal(0));
+    const p = b.property;
+    const cu = b.customer;
+    return [
+      b.bookingNumber, dayOf(b.bookingDate), b.status, b.paymentStatus, p.project.projectName, p.project.projectCode, p.layout?.layoutName,
+      p.propertyCode, p.propertyType, p.plotNumber, p.unitNumber, p.block, p.floorNumber, p.area.toFixed(2), p.areaUnit,
+      p.carpetArea?.toFixed(2), p.builtUpArea?.toFixed(2), money(p.ratePerUnit), p.rateUnit, money(p.totalPrice), p.facing, p.status,
+      cu.customerCode, cu.fullName, cu.mobile, cu.email, [cu.address, cu.city, cu.state, cu.pincode].filter(Boolean).join(', '),
+      b.broker?.brokerCode, b.broker?.user.fullName ?? 'Direct',
+      money(b.agreedPrice), money(b.bookingAmount), money(l.approvedAdjustments), money(l.payable), money(l.collected), money(l.refunded),
+      money(l.netCollected), money(l.pending), money(l.outstanding),
+      schedule.length, schedule.filter((i) => i.status === 'PAID').length, overdue.length,
+      overdue.reduce((s, i) => s.add(i.outstanding), new Prisma.Decimal(0)).toFixed(2),
+      next?.dueDate ?? '', next?.outstanding ?? '',
+      allot.get(b.id)?.allotmentNumber, dayOf(allot.get(b.id)?.issuedAt), dayOf(b.confirmedAt), dayOf(b.completedAt), dayOf(b.cancelledAt),
+      c?.status, c?.reason, money(c?.refundAmount),
+      sum(rf.filter((x) => x.status === 'PAID')).toFixed(2), sum(rf.filter((x) => x.status !== 'PAID' && x.status !== 'CANCELLED')).toFixed(2),
+      b.referenceNumber, b.notes, b.createdAt.toISOString(),
+    ]
+      .map(csvCell)
+      .join(',');
+  });
+  return [header.map(csvCell).join(','), ...lines].join('\r\n');
 }
 
 export async function getBookingDetail(req: Request, companyId: string, id: string): Promise<BookingDetailDto> {

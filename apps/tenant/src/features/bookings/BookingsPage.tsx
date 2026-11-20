@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
+import { Download, Loader2, Plus } from 'lucide-react';
+import { useToast } from '@rems/ui/components/common/feedback';
 import { BOOKING_STATUSES, humanize, type BookingDto, type Paginated, type ProjectDto } from '@rems/shared-types';
 import { EmptyState, ErrorState, LoadingSkeleton, PageHeader, Pagination, SearchBar, StatusBadge } from '@rems/ui/components/common';
 import { Button } from '@rems/ui/components/ui/button';
@@ -20,6 +21,8 @@ export function BookingsPage() {
   const [status, setStatus] = useState('');
   const [projectId, setProjectId] = useState('');
   const term = useDebounced(search);
+  const [exporting, setExporting] = useState(false);
+  const toast = useToast();
   const readOnly = me?.subscription?.access === 'READ_ONLY';
   const isBroker = can('self:broker');
 
@@ -40,13 +43,32 @@ export function BookingsPage() {
         title={isBroker ? 'My bookings' : 'Bookings'}
         description="Reservations, confirmations and sales with their collection status."
         actions={
-          can('bookings:manage') && (
-            <Link to="/bookings/new">
-              <Button disabled={readOnly}>
-                <Plus /> New booking
-              </Button>
-            </Link>
-          )
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              disabled={exporting || !q.data?.total}
+              title="Download all bookings matching the search and filters, with complete details"
+              onClick={async () => {
+                setExporting(true);
+                try {
+                  await api.download(`/bookings${qs({ format: 'csv', search: term, status, projectId })}`, `bookings-${new Date().toISOString().slice(0, 10)}.csv`);
+                } catch (err) {
+                  toast.error(err);
+                } finally {
+                  setExporting(false);
+                }
+              }}
+            >
+              {exporting ? <Loader2 className="animate-spin" /> : <Download />} Export (Excel)
+            </Button>
+            {can('bookings:manage') && (
+              <Link to="/bookings/new">
+                <Button disabled={readOnly}>
+                  <Plus /> New booking
+                </Button>
+              </Link>
+            )}
+          </div>
         }
       />
       <Card>

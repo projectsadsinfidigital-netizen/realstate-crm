@@ -19,8 +19,18 @@ bookingsRouter.use(requireModule('bookings'));
 
 const id = (req: Request) => parse(uuidParamSchema, req.params).id;
 
+/** List with filters. ?format=csv exports the complete details of every matching booking for Excel. */
 bookingsRouter.get('/', requirePermission('bookings:read'), async (req: Request, res: Response) => {
-  res.json(await service.listBookings(req, companyOf(req).id, parse(bookingListQuerySchema, req.query)));
+  const q = parse(bookingListQuerySchema, req.query);
+  if (q.format === 'csv') {
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="bookings-${new Date().toISOString().slice(0, 10)}.csv"`);
+    res.setHeader('Cache-Control', 'private, no-store');
+    // BOM so Excel reads the ₹ and other characters as UTF-8.
+    res.send(`${String.fromCharCode(0xfeff)}${await service.bookingsCsv(req, companyOf(req).id, q)}`);
+    return;
+  }
+  res.json(await service.listBookings(req, companyOf(req).id, q));
 });
 
 bookingsRouter.post('/', requirePermission('bookings:manage'), async (req: Request, res: Response) => {
