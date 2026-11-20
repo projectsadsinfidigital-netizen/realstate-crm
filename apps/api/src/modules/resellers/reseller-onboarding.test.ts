@@ -97,7 +97,8 @@ describe('Application → approval → partner portal (trial)', () => {
     // Profile can be completed while pending.
     const prof = await p.patch('/profile').send({ address: '12 FC Road', pincode: '411004' });
     expect(prof.status).toBe(200);
-    expect(prof.body).toMatchObject({ address: '12 FC Road', pincode: '411004', status: 'PENDING' });
+    // Partial update: fields not sent are kept (regression – they used to be cleared).
+    expect(prof.body).toMatchObject({ address: '12 FC Road', pincode: '411004', status: 'PENDING', phone: '+91 98765 43210', city: 'Pune', state: 'Maharashtra' });
   });
 
   it('the Super Admin sees pending applications', async () => {

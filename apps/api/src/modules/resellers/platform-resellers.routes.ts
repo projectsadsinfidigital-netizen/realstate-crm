@@ -8,6 +8,7 @@
  *   POST /:id/companies                   attach an existing company         platform:resellers:manage
  *   POST /companies/:companyId/detach     make the company direct again      platform:resellers:manage
  *   POST /companies/:companyId/move       move to another reseller           platform:resellers:manage
+ *   DELETE /:id/domains/:domainId         remove a custom domain             platform:resellers:manage
  *
  * Every write is recorded twice: the platform audit log (cross-tenant) and the reseller's log.
  */
@@ -34,6 +35,8 @@ import { parse } from '../../shared/validation.js';
 import { withPlatformAccess } from '../audit-logs/audit.service.js';
 import { db } from '../../shared/db.js';
 import { reactivateReseller } from './billing.service.js';
+import { brandingDto } from './branding.js';
+import { removeDomain, toDomainDto } from './domains.service.js';
 import { addDays, addPeriod, licenceSummary, resellerSettings, uniqueResellerSlug, writeResellerAudit } from './reseller-common.js';
 
 export const platformResellersRouter = Router();
@@ -91,6 +94,7 @@ async function resellerDetail(tx: Tx, id: string) {
       users: { orderBy: { createdAt: 'asc' } },
       agencies: { orderBy: { attachedAt: 'desc' }, include: { company: { select: { id: true, name: true, slug: true, status: true } } } },
       branding: true,
+      domains: { orderBy: { createdAt: 'asc' } },
     },
   });
   if (!r) throw notFound('Reseller');
@@ -118,6 +122,8 @@ async function resellerDetail(tx: Tx, id: string) {
     suspensionKind: r.suspensionKind,
     createdAt: r.createdAt.toISOString(),
     licence: await licenceSummary(tx, r.id),
+    branding: brandingDto(r.branding, r.name),
+    domains: r.domains.map(toDomainDto),
     team: r.users.map((u) => ({ id: u.id, email: u.email, fullName: u.fullName, role: u.role, status: u.status, isOwner: u.id === r.ownerResellerUserId })),
     companies: r.agencies
       .filter((a) => !a.detachedAt)
@@ -305,3 +311,11 @@ platformResellersRouter.post('/companies/:id/move', manage, async (req: Request,
   res.json({ companyId, resellerId: input.toResellerId });
 });
 
+
+/** Remove a reseller's domain (e.g. a disputed or abusive claim). The reseller can add it again only by re-verifying. */
+platformResellersRouter.delete('/:id/domains/:domainId', manage, async (req: Request, res: Response) => {
+  const { id, domainId } = parse(z.object({ id: z.uuid(), domainId: z.uuid() }), req.params);
+  await removeDomain(req, domainId, 'PLATFORM', id);
+  await withPlatformAccess(req, { companyId: null, action: 'PLATFORM_RESELLER_DOMAIN_REMOVED', entityType: 'ResellerDomain', entityId: domainId, metadata: { resellerId: id } }, async () => undefined);
+  res.status(204).end();
+});

@@ -131,7 +131,7 @@ async function main() {
     password: 'postgres',
     port,
     persistent: true,
-    initdbFlags: ['--encoding=UTF8', '--locale=C'],
+    initdbFlags: ['--encoding=UTF8', '--locale=C', '--set=TimeZone=UTC'],
     onLog: () => {},
   });
   let ok = true;

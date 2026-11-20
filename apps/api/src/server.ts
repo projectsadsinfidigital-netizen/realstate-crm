@@ -4,6 +4,7 @@ import { db } from './shared/db.js';
 import { runSubscriptionLifecycle } from './modules/subscriptions/billing.service.js';
 import { runInstallmentReminders } from './modules/finance/reminders.js';
 import { runResellerBilling } from './modules/resellers/billing.service.js';
+import { expireDomainClaims } from './modules/resellers/domains.service.js';
 
 const server = createApp().listen(env.API_PORT, () => {
   console.log(`API listening on http://localhost:${env.API_PORT}/api/v1 (docs: /api/v1/docs)`);
@@ -24,6 +25,8 @@ async function lifecycle() {
     // Reseller licence billing (pg_cron runs it daily as well; repeating it is harmless).
     const rb = await runResellerBilling();
     if (rb.invoicesIssued || rb.markedOverdue || rb.suspended || rb.trialsConverted) console.log('Reseller billing:', rb);
+    const expired = await expireDomainClaims();
+    if (expired) console.log('Expired unverified domain claims:', expired);
   } catch (err) {
     console.error('Subscription lifecycle job failed', err);
   }

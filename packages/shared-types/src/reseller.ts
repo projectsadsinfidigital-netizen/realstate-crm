@@ -90,6 +90,15 @@ const pan = z
   .nullable()
   .or(z.literal('').transform(() => null));
 const reason = text(3, 500);
+/** For partial updates: absent = keep, "" or null = clear. */
+const patchText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullable()
+    .optional()
+    .transform((v) => (v === '' ? null : v));
 
 /** Public "Become a partner" application. */
 export const partnerApplicationSchema = z.object({
@@ -135,7 +144,7 @@ export type ResellerInviteInput = z.infer<typeof resellerInviteSchema>;
 export const resellerTeamUpdateSchema = z
   .object({
     fullName: text(2, 100).optional(),
-    phone: optional(20),
+    phone: patchText(20),
     role: z.enum(RESELLER_USER_ROLES).optional(),
     status: z.enum(['ACTIVE', 'DISABLED']).optional(),
   })
@@ -146,13 +155,13 @@ export const resellerAssignmentsSchema = z.object({ companyIds: z.array(z.uuid()
 export const resellerProfileSchema = z
   .object({
     name: text(2, 120).optional(),
-    legalName: optional(160),
-    phone: optional(20),
+    legalName: patchText(160),
+    phone: patchText(20),
     gstin,
     pan,
-    address: optional(300),
-    city: optional(80),
-    state: optional(80),
+    address: patchText(300),
+    city: patchText(80),
+    state: patchText(80),
     pincode: z.string().trim().regex(/^[0-9]{6}$/, 'Enter a 6-digit PIN code.').optional().nullable(),
   })
   .refine((v) => Object.values(v).some((x) => x !== undefined), 'Nothing to change.');
@@ -383,4 +392,85 @@ export interface ManagedByReseller {
   supportEmail: string | null;
   supportPhone: string | null;
   supportWhatsapp: string | null;
+}
+// ------------------------------------------------------------------ branding & domains (Phase 4)
+const hexColor = z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #0f766e.');
+const httpsUrl = z
+  .string()
+  .trim()
+  .max(200)
+  .pipe(z.url({ protocol: /^https?$/, hostname: z.regexes.domain }))
+  .optional()
+  .nullable()
+  .or(z.literal('').transform(() => null));
+
+export const resellerBrandingSchema = z
+  .object({
+    displayName: patchText(80),
+    primaryColor: hexColor.nullable().optional(),
+    accentColor: hexColor.nullable().optional(),
+    supportEmail: emailField.nullable().optional().or(z.literal('').transform(() => null)),
+    supportPhone: patchText(20),
+    supportWhatsapp: patchText(20),
+    websiteUrl: httpsUrl,
+    /** RERA / registration number shown on builder pages, if the partner is registered. */
+    reraNumber: patchText(60),
+    footerText: patchText(300),
+    showPoweredBy: z.boolean().optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), 'Nothing to change.');
+export type ResellerBrandingInput = z.infer<typeof resellerBrandingSchema>;
+
+/** Host names are checked again on the server (platform domain, IPs, reserved names). */
+export const resellerDomainClaimSchema = z.object({
+  hostname: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .transform((h) => h.replace(/\.$/, ''))
+    .pipe(
+      z
+        .string()
+        .max(253)
+        .regex(/^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/, 'Enter a host name like crm.yourbrand.com (no https://, no path).'),
+    ),
+});
+
+/** Public branding for a page (login screens, builder sites): the managing partner, if any. */
+export interface PublicBrandingDto {
+  kind: 'PLATFORM' | 'COMPANY' | 'RESELLER';
+  /** The partner who provides this company / owns this portal domain (null = platform default). */
+  partner: {
+    name: string;
+    logoUrl: string | null;
+    primaryColor: string | null;
+    accentColor: string | null;
+    supportEmail: string | null;
+    supportPhone: string | null;
+    supportWhatsapp: string | null;
+    websiteUrl: string | null;
+    reraNumber: string | null;
+    footerText: string | null;
+    /** Show "Powered by <partner>" on the company's pages. */
+    showPoweredBy: boolean;
+  } | null;
+  company: { name: string; slug: string } | null;
+}
+
+export interface ResellerDomainDto {
+  id: string;
+  hostname: string;
+  status: string;
+  isPrimary: boolean;
+  /** Create this TXT record to prove ownership. */
+  txtRecordName: string;
+  txtRecordValue: string;
+  verifiedAt: string | null;
+  lastCheckedAt: string | null;
+  nextCheckAt: string | null;
+  checkCount: number;
+  lastError: string | null;
+  expiresAt: string | null;
+  sslStatus: string | null;
+  createdAt: string;
 }

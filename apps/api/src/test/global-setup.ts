@@ -52,7 +52,9 @@ export default async function setup(project: TestProject) {
       // We remove the directory ourselves (tolerating Windows file locks) in the teardown below.
       persistent: true,
       // Match Supabase: UTF-8 (Windows would otherwise default to WIN1252, which cannot store "₹").
-      initdbFlags: ['--encoding=UTF8', '--locale=C'],
+      // Supabase runs in UTC. The Prisma pg adapter drops the session offset of database-generated
+      // timestamps, so a local time zone (e.g. IST) would shift now()-based values in tests.
+      initdbFlags: ['--encoding=UTF8', '--locale=C', '--set=TimeZone=UTC'],
       onLog: () => {},
     });
     await pg.initialise();

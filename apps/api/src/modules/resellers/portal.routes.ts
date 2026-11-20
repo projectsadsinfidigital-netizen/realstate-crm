@@ -14,12 +14,16 @@
  *   GET   /activity                 reseller audit log          admin
  *   GET   /invoices  /invoices/:id  licence invoices            admin (also while suspended)
  *   GET   /notifications  POST /notifications/:id/read | read-all
+ *   GET   /branding  PUT /branding  white label               PUT: admin, ACTIVE
+ *   GET   /domains   POST /domains  custom domains            admin; POST /domains/:id/verify | primary, DELETE
  */
 import { Router, type Request, type Response } from 'express';
 import {
   paginationQuerySchema,
   resellerAssignmentsSchema,
+  resellerBrandingSchema,
   resellerCompanyStatusSchema,
+  resellerDomainClaimSchema,
   resellerCreateCompanySchema,
   resellerInviteSchema,
   resellerProfileSchema,
@@ -32,6 +36,8 @@ import { parse } from '../../shared/validation.js';
 import { authenticateReseller, requireActiveReseller, requireResellerAdmin, resellerOf } from './reseller-auth.js';
 import { licenceSummary, toPlanDto, writeResellerAudit } from './reseller-common.js';
 import { notFoundInvoice, toInvoiceDto } from './billing.service.js';
+import { getBranding, saveBranding } from './branding.js';
+import { claimDomain, listDomains, removeDomain, setPrimary, verifyDomain } from './domains.service.js';
 import {
   createCompany,
   getCompany,
@@ -145,6 +151,39 @@ resellerPortalRouter.patch('/team/:id', requireActiveReseller, requireResellerAd
 resellerPortalRouter.put('/team/:id/companies', requireActiveReseller, requireResellerAdmin, async (req: Request, res: Response) => {
   const { id } = parse(uuidParamSchema, req.params);
   res.json(await setAssignments(req, id, parse(resellerAssignmentsSchema, req.body).companyIds));
+});
+
+// ---------------------------------------------------------------- branding & domains
+resellerPortalRouter.get('/branding', async (req: Request, res: Response) => {
+  res.json(await getBranding(req));
+});
+
+resellerPortalRouter.put('/branding', requireActiveReseller, requireResellerAdmin, async (req: Request, res: Response) => {
+  res.json(await saveBranding(req, parse(resellerBrandingSchema, req.body)));
+});
+
+resellerPortalRouter.get('/domains', requireResellerAdmin, async (req: Request, res: Response) => {
+  res.json({ data: await listDomains(req) });
+});
+
+resellerPortalRouter.post('/domains', requireActiveReseller, requireResellerAdmin, async (req: Request, res: Response) => {
+  res.status(201).json(await claimDomain(req, parse(resellerDomainClaimSchema, req.body).hostname));
+});
+
+resellerPortalRouter.post('/domains/:id/verify', requireActiveReseller, requireResellerAdmin, async (req: Request, res: Response) => {
+  const { id } = parse(uuidParamSchema, req.params);
+  res.json(await verifyDomain(req, id));
+});
+
+resellerPortalRouter.post('/domains/:id/primary', requireActiveReseller, requireResellerAdmin, async (req: Request, res: Response) => {
+  const { id } = parse(uuidParamSchema, req.params);
+  res.json(await setPrimary(req, id));
+});
+
+resellerPortalRouter.delete('/domains/:id', requireActiveReseller, requireResellerAdmin, async (req: Request, res: Response) => {
+  const { id } = parse(uuidParamSchema, req.params);
+  await removeDomain(req, id, 'RESELLER');
+  res.status(204).end();
 });
 
 // ---------------------------------------------------------------- licence invoices (also while suspended)

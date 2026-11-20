@@ -48,6 +48,7 @@ import { platformResellersRouter } from '../modules/resellers/platform-resellers
 import { platformResellerBillingRouter } from '../modules/resellers/platform-billing.routes.js';
 import { resellerPortalRouter } from '../modules/resellers/portal.routes.js';
 import { publicPartnersRouter } from '../modules/resellers/public.routes.js';
+import { publicBrandingRouter } from '../modules/resellers/branding.js';
 
 const health: RequestHandler = async (_req, res) => {
   try {
@@ -110,6 +111,7 @@ export function apiRouter() {
   api.use(resolveTenant);
   api.use('/plans', publicPlansRouter); // GET only; other methods fall through to the platform router
   api.use('/partners', publicPartnersRouter); // public partner packages + application
+  api.use('/site/branding', publicBrandingRouter); // GET: who provides this page (white label)
   api.use('/auth', registrationRouter);
   api.use('/auth', authRouter);
   api.use((req, res, next) => {

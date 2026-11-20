@@ -47,6 +47,28 @@ export function classifyHost(host: string, devTenantSlug: string | undefined): H
 const tenantNotFound = () =>
   new AppError(404, 'TENANT_NOT_FOUND', 'No company is registered for this address.');
 
+/** Reseller owning this VERIFIED custom domain (closed resellers do not resolve). */
+export function resellerForHost(hostname: string): Promise<string | null> {
+  return cached(`tenant:reseller-host:${hostname}`, () =>
+    db.system((tx) =>
+      tx.resellerDomain
+        .findFirst({
+          where: { hostname, status: 'VERIFIED', reseller: { status: { in: ['PENDING', 'ACTIVE', 'SUSPENDED'] } } },
+          select: { resellerId: true },
+        })
+        .then((d) => d?.resellerId ?? null),
+    ),
+  );
+}
+
+/** Is this a VERIFIED custom domain of a company or a reseller? (CORS for custom-domain sites) */
+export async function isVerifiedCustomHost(hostname: string): Promise<boolean> {
+  const company = await cached(`cors:company-host:${hostname}`, () =>
+    db.system((tx) => tx.domain.findFirst({ where: { hostname, verifiedAt: { not: null } }, select: { id: true } })),
+  );
+  return Boolean(company) || Boolean(await resellerForHost(hostname));
+}
+
 export const resolveTenant: RequestHandler = async (req, _res, next) => {
   const host = normalizeHost(req.hostname);
   const devSlug = env.ALLOW_TENANT_HEADER ? req.get('x-tenant-slug') || undefined : undefined;
@@ -73,6 +95,14 @@ export const resolveTenant: RequestHandler = async (req, _res, next) => {
     ),
   );
 
+  if (!company && lookup.kind === 'domain') {
+    // A verified reseller domain serves that reseller's portal (host name only – never a header).
+    const resellerId = await resellerForHost(lookup.hostname);
+    if (resellerId) {
+      req.tenant = { kind: 'RESELLER', resellerId };
+      return next();
+    }
+  }
   if (!company) throw tenantNotFound();
   if (company.status !== 'ACTIVE') {
     throw new AppError(

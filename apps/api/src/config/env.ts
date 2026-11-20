@@ -64,6 +64,18 @@ const schema = z
     EMAIL_FROM: z.string().optional(),
     /** Run the subscription lifecycle job every N minutes (0 = disabled). */
     LIFECYCLE_INTERVAL_MINUTES: z.coerce.number().int().min(0).default(60),
+
+    /**
+     * Reseller custom domains. The partner adds a DNS TXT record
+     * `<DOMAIN_VERIFY_PREFIX>.<host>` = <token>; the server checks it (at most once per
+     * DOMAIN_CHECK_COOLDOWN_SECONDS per domain). Optional Vercel attachment (SSL): set both
+     * VERCEL_TOKEN and VERCEL_PROJECT_ID (VERCEL_TEAM_ID for team projects). Server-side only.
+     */
+    DOMAIN_VERIFY_PREFIX: z.string().regex(/^_[a-z0-9-]{2,40}$/).default('_rems-verify'),
+    DOMAIN_CHECK_COOLDOWN_SECONDS: z.coerce.number().int().min(0).max(3600).default(60),
+    VERCEL_TOKEN: z.string().optional(),
+    VERCEL_PROJECT_ID: z.string().optional(),
+    VERCEL_TEAM_ID: z.string().optional(),
     /** How long the company + signed-in user lookup is reused (0 = off). Any write request clears it. */
     AUTH_CACHE_TTL_MS: z.coerce.number().int().min(0).default(30_000),
     /** Database pool: max connections and how long idle connections are kept (avoids slow reconnects). */
