@@ -31,7 +31,8 @@
         "dev:tenant": "npm run dev -w @rems/tenant",
         "dev:admin": "npm run dev -w @rems/super-admin",
         "dev:marketing": "npm run dev -w @rems/marketing",
-        "dev:reseller": "npm run dev -w @rems/reseller"
+        "dev:reseller": "npm run dev -w @rems/reseller",
+        "db:backup": "tsx scripts/db-backup.ts"
     },
     "devDependencies": {
         "@eslint/js": "^9.39.0",
