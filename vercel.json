@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "npm install",
-  "buildCommand": "npm run build:legacy",
-  "outputDirectory": "client/dist",
+  "buildCommand": "npm run build -w @rems/shared-types && npm run build -w @rems/marketing",
+  "outputDirectory": "apps/marketing/dist",
   "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
 }

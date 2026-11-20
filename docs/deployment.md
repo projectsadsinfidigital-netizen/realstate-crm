@@ -59,8 +59,8 @@ sub-subdomains. Options for a demo without buying a domain:
 * a cheap domain with wildcard DNS (recommended; this is also the production setup).
 The `X-Tenant-Slug` header is a development tool and is refused when `NODE_ENV=production`.
 
-The current Vercel project still deploys the **legacy prototype** (`vercel.json` → `npm run build:legacy`).
-Switch it to the new apps (`apps/marketing`, `apps/super-admin`, `apps/tenant`) when they are ready to replace it.
+The old browser-only prototype has been removed. `vercel.json` now builds the public site (`apps/marketing`);
+set up the Super Admin, partner and company apps (and the API) as their own deployments - see the steps above.
 
 ## Upgrade path
 

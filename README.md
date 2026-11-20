@@ -169,7 +169,6 @@ rate limiting, headers, CORS, injection-style input, privilege escalation).
 | `npm run db:migrate:status` | Show applied / pending migrations |
 | `npm run db:seed` | Plans, Super Admin and demo companies |
 | `npm run db:generate` | Regenerate the Prisma client after editing `prisma/schema.prisma` |
-| `npm run build:legacy` | The old prototype in `client/` (current Vercel deployment) |
 
 ## Optional settings (`.env`)
 
@@ -208,7 +207,6 @@ packages/ui         shared React components, layout, sign-in, API client, hooks
 packages/utils      money / date formatting, PDF documents
 prisma/             schema, migrations (incl. RLS), seed
 docs/               architecture, database, API, tenant isolation, security, deployment
-client/, shared/    legacy browser-only prototype – not used by the new app
 ```
 
 ## Documentation

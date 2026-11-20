@@ -10,15 +10,12 @@
         "apps/marketing",
         "apps/super-admin",
         "apps/reseller",
-        "apps/tenant",
-        "shared",
-        "client"
+        "apps/tenant"
     ],
     "scripts": {
         "dev:api": "npm run dev -w @rems/api",
         "dev:web": "npm run dev -w @rems/tenant",
         "build": "npm run build -w @rems/shared-types && npm run build -w @rems/api && npm run build -w @rems/marketing && npm run build -w @rems/super-admin && npm run build -w @rems/reseller && npm run build -w @rems/tenant",
-        "build:legacy": "npm run build -w client",
         "typecheck": "npm run typecheck -w @rems/shared-types && npm run typecheck -w @rems/utils && npm run typecheck -w @rems/ui && npm run typecheck -w @rems/api && npm run typecheck -w @rems/marketing && npm run typecheck -w @rems/super-admin && npm run typecheck -w @rems/reseller && npm run typecheck -w @rems/tenant",
         "lint": "eslint apps packages prisma",
         "test": "npm run test -w @rems/api",

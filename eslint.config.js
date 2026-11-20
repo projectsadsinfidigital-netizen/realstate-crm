@@ -10,10 +10,6 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/generated/**',
       '**/coverage/**',
-      // Legacy frontend prototype (kept until the new app replaces it).
-      'client/**',
-      'shared/**',
-      // Old single web app – replaced by apps/marketing, apps/super-admin and apps/tenant (delete once no dev server uses it).
     ],
   },
   js.configs.recommended,

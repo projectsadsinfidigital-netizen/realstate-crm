@@ -54,7 +54,6 @@ prisma/
   migrations/          SQL migrations (init + hand-written security/RLS)
   seed.ts              idempotent dev seed: plans, super admin, 2 demo companies
 docs/                  this documentation
-client/, shared/       LEGACY browser-only prototype (see "Legacy prototype" below)
 ```
 
 ## Request lifecycle (company host)
@@ -104,13 +103,6 @@ it touched — visible in that company's own audit log.
 * Checks run on the server (`requirePermission`). The UI hides what you cannot use, for convenience only.
 * `self:broker` / `self:customer` mark roles whose data is limited to their own records. Brokers are also
   limited to their assigned projects, in the API and by a restrictive RLS policy.
-
-## Legacy prototype
-
-`client/` and `shared/` are the earlier browser-only prototype (data in `localStorage`, includes
-lead/CRM screens that are out of scope). They are untouched so the existing Vercel demo keeps working
-(`npm run build:legacy`). They will be removed once the new web app reaches feature parity; nothing in
-`apps/` or `packages/` depends on them.
 
 ## Phase status
 
