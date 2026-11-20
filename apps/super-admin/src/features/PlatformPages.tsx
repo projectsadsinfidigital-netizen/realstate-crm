@@ -428,6 +428,18 @@ function SettingsForm({ initial }: { initial: PlatformSettings }) {
           <FormField label="Seller address" className="sm:col-span-2" error={e.sellerAddress?.message}>
             <Textarea {...form.register('sellerAddress')} />
           </FormField>
+          <p className="text-sm font-semibold sm:col-span-2">
+            Public contact details <span className="font-normal text-muted-foreground">– shown on the website's Contact, Terms and Privacy pages (with the seller name and address above)</span>
+          </p>
+          <FormField label="Support email" error={e.supportEmail?.message}>
+            <Input type="email" {...form.register('supportEmail')} />
+          </FormField>
+          <FormField label="Support phone" error={e.supportPhone?.message}>
+            <Input inputMode="tel" {...form.register('supportPhone')} />
+          </FormField>
+          <FormField label="WhatsApp number" error={e.supportWhatsapp?.message} hint="With country code, e.g. 919876543210">
+            <Input inputMode="tel" {...form.register('supportWhatsapp')} />
+          </FormField>
           <div className="flex justify-end sm:col-span-2">
             <Button onClick={form.handleSubmit((v) => m.mutate(v))} disabled={m.isPending}>
               {m.isPending && <Loader2 className="animate-spin" />} Save settings

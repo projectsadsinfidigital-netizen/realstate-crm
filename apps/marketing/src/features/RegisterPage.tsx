@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -138,6 +138,17 @@ export function RegisterPage() {
               <Button type="submit" className="sm:col-span-2" disabled={m.isPending}>
                 {m.isPending && <Loader2 className="animate-spin" />} Create company
               </Button>
+              <p className="text-center text-xs text-muted-foreground sm:col-span-2">
+                By creating a company you agree to our{' '}
+                <Link to="/terms" target="_blank" className="text-primary hover:underline">
+                  Terms of Service
+                </Link>{' '}
+                and{' '}
+                <Link to="/privacy" target="_blank" className="text-primary hover:underline">
+                  Privacy Policy
+                </Link>
+                .
+              </p>
             </form>
           </CardContent>
         </Card>

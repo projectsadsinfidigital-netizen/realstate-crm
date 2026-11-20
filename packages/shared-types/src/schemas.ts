@@ -163,11 +163,22 @@ export const registerCompanySchema = z.object({
 });
 export type RegisterCompanyInput = z.infer<typeof registerCompanySchema>;
 
+/** For partial updates: absent = keep the current value, "" or null = clear it. */
+const patchText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullable()
+    .optional()
+    .transform((v) => (v === '' ? null : v));
+
+/** Partial update: fields that are not sent keep their current value. */
 export const updateCompanySchema = z.object({
   name: z.string().trim().min(2).max(120).optional(),
-  legalName: optionalText(160),
+  legalName: patchText(160),
   email: optionalEmail,
-  phone: optionalText(20),
+  phone: patchText(20),
   gstin: z
     .string()
     .trim()
@@ -176,9 +187,9 @@ export const updateCompanySchema = z.object({
     .optional()
     .nullable()
     .or(z.literal('').transform(() => null)),
-  address: optionalText(300),
-  city: optionalText(80),
-  state: optionalText(80),
+  address: patchText(300),
+  city: patchText(80),
+  state: patchText(80),
   pincode,
 });
 export type UpdateCompanyInput = z.infer<typeof updateCompanySchema>;
@@ -256,8 +267,24 @@ export const platformSettingsSchema = z.object({
   sellerName: z.string().trim().max(160),
   sellerGstin: z.string().trim().max(15),
   sellerAddress: z.string().trim().max(400),
+  /** Public contact details (website Contact page, Terms, Privacy). Empty = not shown. */
+  supportEmail: z.union([z.literal(''), z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address.'))]).default(''),
+  supportPhone: z.string().trim().max(20).default(''),
+  supportWhatsapp: z.string().trim().max(20).default(''),
 });
 export type PlatformSettings = z.infer<typeof platformSettingsSchema>;
+
+/** Public business details for the website (from platform settings). */
+export interface PublicSiteInfo {
+  businessName: string;
+  address: string;
+  gstin: string;
+  email: string;
+  phone: string;
+  whatsapp: string;
+  trialDays: number;
+  graceDays: number;
+}
 
 export const checkoutSchema = z.object({
   planCode: z.string().trim().toUpperCase().min(2).max(40),

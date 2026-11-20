@@ -17,6 +17,9 @@ export const DEFAULT_SETTINGS: PlatformSettings = {
   sellerName: '',
   sellerGstin: '',
   sellerAddress: '',
+  supportEmail: '',
+  supportPhone: '',
+  supportWhatsapp: '',
 };
 
 const TTL_MS = 30_000;

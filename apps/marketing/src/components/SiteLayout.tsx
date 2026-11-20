@@ -121,7 +121,7 @@ export function SiteLayout() {
         <Outlet />
       </main>
       <footer className="border-t border-border bg-surface">
-        <div className="mx-auto grid max-w-6xl gap-8 px-5 py-12 sm:grid-cols-[1.4fr_1fr_1fr]">
+        <div className="mx-auto grid max-w-6xl gap-8 px-5 py-12 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <div>
             <span className="flex items-center gap-2 font-semibold text-slate-900">
               <BrandMark size="sm" /> Real Estate Management
@@ -160,9 +160,41 @@ export function SiteLayout() {
               </li>
             </ul>
           </div>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Company</p>
+            <ul className="mt-3 space-y-2 text-sm">
+              {(
+                [
+                  ['/contact', 'Contact us'],
+                  ['/partners', 'Partner programme'],
+                  ['/terms', 'Terms of Service'],
+                  ['/privacy', 'Privacy Policy'],
+                ] as const
+              ).map(([to, label]) => (
+                <li key={to}>
+                  <Link to={to} className="text-slate-600 hover:text-slate-900">
+                    {label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
         <div className="border-t border-border">
-          <p className="mx-auto max-w-6xl px-5 py-5 text-xs text-slate-500">© {new Date().getFullYear()} Real Estate Management. All rights reserved.</p>
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-5 text-xs text-slate-500">
+            <p>© {new Date().getFullYear()} Real Estate Management. All rights reserved.</p>
+            <p className="flex gap-4">
+              <Link to="/terms" className="hover:text-slate-900">
+                Terms
+              </Link>
+              <Link to="/privacy" className="hover:text-slate-900">
+                Privacy
+              </Link>
+              <Link to="/contact" className="hover:text-slate-900">
+                Contact
+              </Link>
+            </p>
+          </div>
         </div>
       </footer>
     </div>
